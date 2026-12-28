@@ -6,7 +6,7 @@
 
   var AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, SAND = 4, WATER = 5,
       LOG = 6, LEAVES = 7, BRICK = 8, COAL_ORE = 9, IRON_ORE = 10,
-      BEDROCK = 11, SNOW = 12;
+      BEDROCK = 11, SNOW = 12, CHEST = 13, CHEST_EMPTY = 14;
 
   var DEFS = {};
   DEFS[GRASS] = { name: 'Grass', tiles: { top: 'grass_top', bottom: 'grass_bottom', side: 'grass_side' }, solid: true, hard: 0.6, drop: DIRT };
@@ -21,8 +21,8 @@
   DEFS[IRON_ORE] = { name: 'Iron Ore', tiles: { top: 'iron_ore', bottom: 'iron_ore', side: 'iron_ore' }, solid: true, hard: 3.5 };
   DEFS[BEDROCK] = { name: 'Bedrock', tiles: { top: 'bedrock', bottom: 'bedrock', side: 'bedrock' }, solid: true, hard: Infinity, drop: null };
   DEFS[SNOW] = { name: 'Snow', tiles: { top: 'snow', bottom: 'snow', side: 'snow' }, solid: true, hard: 0.3 };
-
-  var HOTBAR = [GRASS, DIRT, STONE, SAND, LOG, LEAVES, BRICK, COAL_ORE, IRON_ORE];
+  DEFS[CHEST] = { name: 'Chest', tiles: { top: 'chest', bottom: 'chest', side: 'chest' }, solid: true, hard: Infinity, drop: null };
+  DEFS[CHEST_EMPTY] = { name: 'Empty Chest', tiles: { top: 'chest_empty', bottom: 'chest_empty', side: 'chest_empty' }, solid: true, hard: Infinity, drop: null };
 
   function mulberry32(a) {
     return function () {
@@ -41,7 +41,8 @@
     'grass_top', 'grass_side', 'grass_bottom', 'dirt',
     'water', 'log_side', 'log_top', 'leaves',
     'stone', 'sand', 'brick', 'coal_ore',
-    'iron_ore', 'snow', 'bedrock', null
+    'iron_ore', 'snow', 'bedrock', 'chest',
+    'chest_empty', null, null, null
   ];
   var IMAGE_SOURCES = {
     grass_top: 'res/grass/top.png',
@@ -96,6 +97,30 @@
         px(sx, sy, speck); px(sx + 1, sy, speck);
         px(sx, sy + 1, speck); px(sx + 1, sy + 1, speck);
       }
+      return;
+    }
+    if (name === 'chest' || name === 'chest_empty') {
+      var empty = name === 'chest_empty';
+      var wood = empty ? [74, 48, 24] : [138, 90, 43];
+      var dark = empty ? [46, 28, 12] : [90, 58, 26];
+      var light = empty ? [96, 64, 32] : [168, 116, 60];
+      for (y = 0; y < TILE_SIZE; y++) {
+        for (x = 0; x < TILE_SIZE; x++) {
+          var border = x === 0 || y === 0 || x === TILE_SIZE - 1 || y === TILE_SIZE - 1;
+          var plank = y % 5 === 0;
+          var c = border || plank ? dark : ((x + y) % 7 === 0 ? light : wood);
+          px(x, y, [c[0], c[1], c[2]]);
+        }
+      }
+      // latch
+      var latch = empty ? [40, 40, 40] : [220, 190, 90];
+      px(7, 6, latch); px(8, 6, latch); px(7, 7, latch); px(8, 7, latch);
+      px(7, 8, latch); px(8, 8, latch);
+      if (empty) {
+        // dark open lid slit
+        for (x = 2; x < 14; x++) { px(x, 2, [20, 12, 6]); px(x, 3, [20, 12, 6]); }
+      }
+      return;
     }
   }
 
@@ -168,30 +193,13 @@
     }
   };
 
-  // ---------- inventory ----------
-
-  var Inventory = {
-    add: function (counts, type, n) {
-      counts[type] = (counts[type] || 0) + n;
-    },
-    remove: function (counts, type, n) {
-      if ((counts[type] || 0) < n) return false;
-      counts[type] -= n;
-      return true;
-    },
-    count: function (counts, type) {
-      return counts[type] || 0;
-    }
-  };
-
   VC.AIR = AIR; VC.GRASS = GRASS; VC.DIRT = DIRT; VC.STONE = STONE; VC.SAND = SAND;
   VC.WATER = WATER; VC.LOG = LOG; VC.LEAVES = LEAVES; VC.BRICK = BRICK;
   VC.COAL_ORE = COAL_ORE; VC.IRON_ORE = IRON_ORE; VC.BEDROCK = BEDROCK; VC.SNOW = SNOW;
+  VC.CHEST = CHEST; VC.CHEST_EMPTY = CHEST_EMPTY;
   VC.DEFS = DEFS;
-  VC.HOTBAR = HOTBAR;
   VC.mulberry32 = mulberry32;
   VC.Atlas = Atlas;
-  VC.Inventory = Inventory;
   VC.isSolid = function (t) { return !!DEFS[t] && DEFS[t].solid; };
   VC.isLiquid = function (t) { return t === WATER; };
   VC.breakTime = function (t) {

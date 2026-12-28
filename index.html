@@ -4,20 +4,23 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Voxelcraft</title>
+  <link rel="stylesheet" href="css/font.css">
   <link rel="stylesheet" href="css/style.css">
   <script src="js/three.min.js" defer></script>
   <script src="js/textures.js" defer></script>
   <script src="js/blocks.js" defer></script>
+  <script src="js/items.js" defer></script>
   <script src="js/world.js" defer></script>
   <script src="js/physics.js" defer></script>
+  <script src="js/mobs.js" defer></script>
+  <script src="js/ui.js" defer></script>
   <script src="js/game.js" defer></script>
 </head>
 <body>
   <div id="game"></div>
 
   <div id="crosshair"><div id="mine-progress"></div></div>
-  <div id="health"></div>
-  <div id="air"></div>
+  <div id="target-info"></div>
   <div id="debug"></div>
   <div id="message"></div>
   <div id="damage-flash"></div>
@@ -25,20 +28,37 @@
   <header id="hud">
     <h1>Voxelcraft</h1>
     <p class="controls" id="controls-survival">
-      WASD move &middot; Space jump &middot; Shift sneak &middot; Mouse look<br>
-      Hold left-click to mine &middot; Right-click to place &middot; Middle-click to pick block<br>
-      Scroll or 1&ndash;9 to select &middot; G toggles game mode &middot; Esc releases mouse
+      WASD move &middot; Space jump &middot; Shift sneak<br>
+      Hold LMB mine &middot; RMB place/eat/open &middot; MMB pick block<br>
+      LMB on mob to attack &middot; E inventory &middot; G game mode
     </p>
     <p class="controls hidden" id="controls-creative">
-      WASD fly &middot; Space up &middot; Shift down &middot; Mouse look<br>
-      Left-click to break &middot; Right-click to place &middot; Middle-click to pick block<br>
-      Scroll or 1&ndash;9 to select &middot; G toggles game mode &middot; Esc releases mouse
+      WASD fly &middot; Space up &middot; Shift down<br>
+      LMB break/attack &middot; RMB place/eat/open &middot; MMB pick block<br>
+      E inventory (add items) &middot; G game mode
     </p>
     <button id="gamemode-toggle" type="button">Survival mode</button>
     <button id="reset-world" type="button">Reset world</button>
   </header>
 
-  <footer id="hotbar"></footer>
+  <div id="status">
+    <div id="air"></div>
+    <div id="item-tooltip"></div>
+    <div id="vitals">
+      <div id="health"></div>
+      <div id="hunger"></div>
+    </div>
+    <footer id="hotbar"></footer>
+  </div>
+
+  <div id="inventory-screen" class="hidden">
+    <div id="inventory-panel">
+      <div id="inventory-title">Inventory</div>
+      <div id="inventory-grid"></div>
+      <div id="inventory-hint"></div>
+    </div>
+  </div>
+
   <div id="loading">
     <div id="loading-inner">
       <div id="loading-text">Loading…</div>

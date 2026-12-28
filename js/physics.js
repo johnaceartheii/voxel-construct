@@ -15,19 +15,23 @@
     return VC.isSolid(world.getBlock(x, y, z));
   }
 
-  function collides(world, px, py, pz) {
+  function collidesBox(world, px, py, pz, radius, height) {
     var eps = 1e-9;
-    var minX = Math.floor(px - PLAYER_RADIUS);
-    var maxX = Math.floor(px + PLAYER_RADIUS - eps);
+    var minX = Math.floor(px - radius);
+    var maxX = Math.floor(px + radius - eps);
     var minY = Math.floor(py + eps);
-    var maxY = Math.floor(py + PLAYER_HEIGHT - eps);
-    var minZ = Math.floor(pz - PLAYER_RADIUS);
-    var maxZ = Math.floor(pz + PLAYER_RADIUS - eps);
+    var maxY = Math.floor(py + height - eps);
+    var minZ = Math.floor(pz - radius);
+    var maxZ = Math.floor(pz + radius - eps);
     for (var x = minX; x <= maxX; x++)
       for (var y = minY; y <= maxY; y++)
         for (var z = minZ; z <= maxZ; z++)
           if (solidAt(world, x, y, z)) return true;
     return false;
+  }
+
+  function collides(world, px, py, pz) {
+    return collidesBox(world, px, py, pz, PLAYER_RADIUS, PLAYER_HEIGHT);
   }
 
   function clampToWorld(p) {
@@ -113,6 +117,7 @@
 
   VC.Physics = {
     collides: collides,
+    collidesBox: collidesBox,
     movePlayer: movePlayer,
     fallDamage: fallDamage,
     PLAYER_HEIGHT: PLAYER_HEIGHT,

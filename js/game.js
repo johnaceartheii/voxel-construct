@@ -2,10 +2,12 @@
 (function () {
   'use strict';
 
-  var SAVE_KEY = 'voxelcraft.save.v3';
+  var SAVE_KEY = 'voxelcraft.save.v4';
   var MAX_HEALTH = 20;
+  var MAX_HUNGER = 20;
   var MAX_AIR = 300;
-  var REACH = 6;
+  var REACH = 4.5;
+  var MELEE_REACH = 4;
   var MOUSE_SENS = 0.0022;
   var PITCH_LIMIT = Math.PI / 2 - 0.01;
 
@@ -13,25 +15,45 @@
   var solidMaterial, waterMaterial, atlasCanvas;
   var world;
   var chunkMeshes = {};
+  var mobs;
   var player = { x: 0.5, y: 20, z: 0.5, vx: 0, vy: 0, vz: 0, onGround: false, yaw: 0, pitch: 0 };
   var keys = {};
   var mode = 'survival';
-  var health = MAX_HEALTH, air = MAX_AIR;
-  var inventory = {};
+  var health = MAX_HEALTH, hunger = MAX_HUNGER, air = MAX_AIR;
+  var inventory = new VC.Inventory();
   var selectedSlot = 0;
   var mining = { active: false, key: '', progress: 0 };
-  var fallPeak = 20, lastDamage = 0;
+  var fallPeak = 20, lastDamage = 0, hungerTimer = 0;
+  var attackCooldown = 0;
   var saveTimer = null;
-  var messageTimer = null;
+  var lastVitalKey = '';
   var fpsFrames = 0, fpsTime = 0, fps = 0;
 
-  // ---------- world / chunks ----------
+  var BLOCK_ITEM = {};
+  BLOCK_ITEM[VC.GRASS] = 'grass'; BLOCK_ITEM[VC.DIRT] = 'dirt';
+  BLOCK_ITEM[VC.STONE] = 'stone'; BLOCK_ITEM[VC.SAND] = 'sand';
+  BLOCK_ITEM[VC.LOG] = 'log'; BLOCK_ITEM[VC.LEAVES] = 'leaves';
+  BLOCK_ITEM[VC.BRICK] = 'brick'; BLOCK_ITEM[VC.COAL_ORE] = 'coal_ore';
+  BLOCK_ITEM[VC.IRON_ORE] = 'iron_ore'; BLOCK_ITEM[VC.SNOW] = 'snow';
 
-  function chunkKey(cx, cz) { return cx + ',' + cz; }
+  var mobHooks = {
+    damagePlayer: function (n) { damage(n); },
+    explode: function (mob) { explode(mob); },
+    onMobDeath: function (mob, def) {
+      if (mode === 'survival' && def.drop) {
+        var left = inventory.add(def.drop, def.dropCount || 1);
+        if (!left) VC.UI.toast(def.name + ' dropped ' + VC.ITEMS[def.drop].name);
+        VC.UI.setHotbar();
+        scheduleSave();
+      }
+    }
+  };
+
+  // ---------- chunks ----------
 
   function buildChunk(cx, cz) {
     if (cx < 0 || cz < 0 || cx >= VC.SX / VC.CHUNK || cz >= VC.SZ / VC.CHUNK) return;
-    var key = chunkKey(cx, cz);
+    var key = cx + ',' + cz;
     var old = chunkMeshes[key];
     if (old) {
       if (old.solid) { scene.remove(old.solid); old.solid.geometry.dispose(); }
@@ -56,7 +78,6 @@
     return new THREE.Mesh(g, material);
   }
 
-  // Time-sliced so the loading bar can repaint between batches.
   function buildAllChunks(onProgress, onDone) {
     var cols = VC.SX / VC.CHUNK;
     var total = cols * (VC.SZ / VC.CHUNK);
@@ -88,40 +109,78 @@
     scheduleSave();
   }
 
-  // ---------- editing ----------
+  // ---------- targeting ----------
 
   function lookDir() {
     var cp = Math.cos(player.pitch);
     return { x: -Math.sin(player.yaw) * cp, y: Math.sin(player.pitch), z: -Math.cos(player.yaw) * cp };
   }
 
+  function eyePos() {
+    return { x: player.x, y: player.y + VC.Physics.EYE_HEIGHT, z: player.z };
+  }
+
   function currentHit() {
     var d = lookDir();
-    return world.raycast(player.x, player.y + VC.Physics.EYE_HEIGHT, player.z,
-      d.x, d.y, d.z, REACH, true);
+    var e = eyePos();
+    return world.raycast(e.x, e.y, e.z, d.x, d.y, d.z, REACH, true);
+  }
+
+  function currentMobHit() {
+    var d = lookDir();
+    var e = eyePos();
+    return mobs.raycast(e.x, e.y, e.z, d.x, d.y, d.z, MELEE_REACH);
+  }
+
+  function updateTargetInfo(hit) {
+    var mobHit = currentMobHit();
+    if (mobHit && (!hit || mobHit.dist < hit.dist)) {
+      VC.UI.setTarget(VC.MOB_DEFS[mobHit.mob.type].name);
+    } else if (hit) {
+      VC.UI.setTarget(VC.DEFS[hit.type].name);
+    } else {
+      VC.UI.setTarget('');
+    }
+  }
+
+  function updateHighlighter(hit) {
+    if (!hit) { highlighter.visible = false; return; }
+    highlighter.visible = true;
+    highlighter.position.set(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5);
+  }
+
+  // ---------- editing ----------
+
+  function selectedItem() {
+    var s = inventory.slots[selectedSlot];
+    return s ? VC.ITEMS[s.item] : null;
   }
 
   function breakBlock(x, y, z) {
     var type = world.getBlock(x, y, z);
-    if (type === VC.AIR || type === VC.WATER || type === VC.BEDROCK) return;
+    if (type === VC.AIR || !isFinite(VC.breakTime(type))) return;
     world.setBlock(x, y, z, VC.AIR);
-    var drop = VC.dropOf(type);
-    if (mode === 'survival' && drop) VC.Inventory.add(inventory, drop, 1);
+    world.chests.delete(x + ',' + y + ',' + z);
+    if (mode === 'survival') {
+      var drops = VC.blockDrops(type, Math.random);
+      for (var i = 0; i < drops.length; i++) {
+        var left = inventory.add(drops[i][0], drops[i][1]);
+        if (left > 0) VC.UI.toast('Inventory full!');
+      }
+      VC.UI.setHotbar();
+    }
     onBlockChanged(x, y, z);
-    updateHotbar();
   }
 
   function placeBlock(x, y, z) {
-    var type = VC.HOTBAR[selectedSlot];
+    var def = selectedItem();
+    if (!def || def.kind !== 'block') return;
     if (world.getBlock(x, y, z) !== VC.AIR) return;
     if (intersectsPlayer(x, y, z)) return;
-    if (mode === 'survival') {
-      if (VC.Inventory.count(inventory, type) <= 0) return;
-      VC.Inventory.remove(inventory, type, 1);
-    }
-    world.setBlock(x, y, z, type);
+    if (mode === 'survival') inventory.removeAt(selectedSlot, 1);
+    world.setBlock(x, y, z, def.block);
     onBlockChanged(x, y, z);
-    updateHotbar();
+    VC.UI.setHotbar();
   }
 
   function intersectsPlayer(bx, by, bz) {
@@ -131,32 +190,155 @@
            bz < player.z + r && bz + 1 > player.z - r;
   }
 
+  function eat() {
+    var s = inventory.slots[selectedSlot];
+    if (!s) return;
+    var def = VC.ITEMS[s.item];
+    if (def.kind !== 'food') return;
+    if (hunger >= MAX_HUNGER) { VC.UI.toast('You are not hungry'); return; }
+    hunger = Math.min(MAX_HUNGER, hunger + def.food);
+    inventory.removeAt(selectedSlot, 1);
+    VC.UI.toast('Ate ' + def.name);
+    VC.UI.setHotbar();
+    scheduleSave();
+  }
+
+  function openChest(x, y, z) {
+    var key = x + ',' + y + ',' + z;
+    var chest = world.chests.get(key);
+    if (!chest) { VC.UI.toast('Empty chest'); return; }
+    var remaining = [];
+    var names = [];
+    chest.loot.forEach(function (entry) {
+      names.push(VC.ITEMS[entry[0]].name + (entry[1] > 1 ? ' x' + entry[1] : ''));
+      var left = inventory.add(entry[0], entry[1]);
+      if (left > 0) remaining.push([entry[0], left]);
+    });
+    if (remaining.length === 0) {
+      world.setBlock(x, y, z, VC.CHEST_EMPTY);
+      world.chests.delete(key);
+      onBlockChanged(x, y, z);
+      VC.UI.toast('Found: ' + names.join(', '));
+    } else {
+      chest.loot = remaining;
+      VC.UI.toast('Inventory full!');
+    }
+    VC.UI.setHotbar();
+    scheduleSave();
+  }
+
+  function tryAttack() {
+    if (attackCooldown > 0) return false;
+    var mobHit = currentMobHit();
+    if (!mobHit) return false;
+    var blockHit = currentHit();
+    if (blockHit && blockHit.dist < mobHit.dist) return false;
+    var dmg = mode === 'creative' ? 10 : 1;
+    var s = inventory.slots[selectedSlot];
+    if (s) {
+      var def = VC.ITEMS[s.item];
+      if (def.kind === 'tool' && def.tool === 'sword') {
+        dmg = mode === 'creative' ? 10 : def.damage;
+        inventory.damageTool(selectedSlot, 1);
+        VC.UI.setHotbar();
+        if (!inventory.slots[selectedSlot]) VC.UI.toast('Your Sword broke!');
+      }
+    }
+    attackCooldown = 0.4;
+    mobs.damageMob(mobHit.mob, dmg, mobHooks);
+    return true;
+  }
+
+  function pickBlock() {
+    var hit = currentHit();
+    if (!hit) return;
+    var itemId = BLOCK_ITEM[hit.type];
+    if (!itemId) return;
+    for (var i = 0; i < inventory.slots.length; i++) {
+      if (inventory.slots[i] && inventory.slots[i].item === itemId) {
+        selectSlot(i);
+        return;
+      }
+    }
+    if (mode === 'creative') {
+      inventory.add(itemId, VC.ITEMS[itemId].stack || 64);
+      for (var j = 0; j < inventory.slots.length; j++) {
+        if (inventory.slots[j] && inventory.slots[j].item === itemId) { selectSlot(j); break; }
+      }
+      VC.UI.setHotbar();
+      scheduleSave();
+    } else {
+      VC.UI.toast('Not in your inventory');
+    }
+  }
+
+  function explode(mob) {
+    var px = mob.x, py = mob.y + 0.8, pz = mob.z;
+    var dx = player.x - px, dy = (player.y + 0.9) - py, dz = player.z - pz;
+    var dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (mode === 'survival' && dist < 4) {
+      damage(Math.max(1, Math.round(12 * (1 - dist / 4))));
+    }
+    var r = 2.4;
+    for (var bx = Math.floor(px - r); bx <= Math.floor(px + r); bx++) {
+      for (var by = Math.floor(py - r); by <= Math.floor(py + r); by++) {
+        for (var bz = Math.floor(pz - r); bz <= Math.floor(pz + r); bz++) {
+          var d = Math.sqrt(Math.pow(bx + 0.5 - px, 2) + Math.pow(by + 0.5 - py, 2) + Math.pow(bz + 0.5 - pz, 2));
+          if (d > r) continue;
+          var t = world.getBlock(bx, by, bz);
+          if (t === VC.AIR || t === VC.BEDROCK || t === VC.WATER) continue;
+          world.setBlock(bx, by, bz, VC.AIR);
+          world.chests.delete(bx + ',' + by + ',' + bz);
+        }
+      }
+    }
+    for (var cx = Math.floor((px - r) / VC.CHUNK); cx <= Math.floor((px + r) / VC.CHUNK); cx++) {
+      for (var cz = Math.floor((pz - r) / VC.CHUNK); cz <= Math.floor((pz + r) / VC.CHUNK); cz++) {
+        buildChunk(cx, cz);
+      }
+    }
+    VC.UI.toast('Kaboom!');
+    scheduleSave();
+  }
+
+  // ---------- mining ----------
+
+  function toolMultiplier(blockType) {
+    var s = inventory.slots[selectedSlot];
+    if (!s) return 1;
+    var def = VC.ITEMS[s.item];
+    if (def.kind !== 'tool') return 1;
+    return VC.toolMultiplier(def.tool, blockType);
+  }
+
   function updateMining(dt) {
-    if (document.pointerLockElement !== renderer.domElement) mining.active = false;
+    var locked = document.pointerLockElement === renderer.domElement;
+    if (!locked || VC.UI.isInventoryOpen()) mining.active = false;
     var hit = currentHit();
     updateHighlighter(hit);
+    updateTargetInfo(hit);
     if (!mining.active || mode === 'creative' || !hit) {
       mining.progress = 0;
       mining.key = hit ? hit.x + ',' + hit.y + ',' + hit.z : '';
-      updateMiningUI();
+      VC.UI.setMining(0);
       return;
     }
     var key = hit.x + ',' + hit.y + ',' + hit.z;
     if (key !== mining.key) { mining.key = key; mining.progress = 0; }
     var bt = VC.breakTime(hit.type);
-    if (!isFinite(bt)) { mining.progress = 0; updateMiningUI(); return; }
-    mining.progress += dt / bt;
+    if (!isFinite(bt)) { mining.progress = 0; VC.UI.setMining(0); return; }
+    mining.progress += dt * toolMultiplier(hit.type) / bt;
     if (mining.progress >= 1) {
+      var s = inventory.slots[selectedSlot];
+      if (s && VC.ITEMS[s.item].kind === 'tool') {
+        inventory.damageTool(selectedSlot, 1);
+        if (!inventory.slots[selectedSlot]) VC.UI.toast('Your ' + VC.ITEMS[s.item].name + ' broke!');
+        VC.UI.setHotbar();
+      }
       breakBlock(hit.x, hit.y, hit.z);
       mining.progress = 0;
     }
-    updateMiningUI();
-  }
-
-  function updateHighlighter(hit) {
-    if (!hit) { highlighter.visible = false; return; }
-    highlighter.visible = true;
-    highlighter.position.set(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5);
+    VC.UI.setMining(mining.progress);
   }
 
   // ---------- player ----------
@@ -219,10 +401,20 @@
       } else {
         air = Math.min(MAX_AIR, air + dt * 40);
       }
-      if (health < MAX_HEALTH && performance.now() - lastDamage > 8000 && !eyeInWater) {
+      hungerTimer += dt;
+      if (hungerTimer > 25) {
+        hungerTimer = 0;
+        if (hunger > 0) hunger--;
+      }
+      if (hunger <= 0) damage(dt * 0.5);
+      if (health < MAX_HEALTH && hunger >= 18 && performance.now() - lastDamage > 8000 && !eyeInWater) {
         health = Math.min(MAX_HEALTH, health + dt * 0.5);
       }
-      updateSurvivalUI(eyeInWater);
+      var vitalKey = health.toFixed(1) + '|' + hunger + '|' + Math.ceil(air) + '|' + eyeInWater;
+      if (vitalKey !== lastVitalKey) {
+        lastVitalKey = vitalKey;
+        VC.UI.setVitals(health, hunger, air, MAX_AIR, mode, eyeInWater);
+      }
     }
     if (player.y < -10) respawn();
   }
@@ -231,34 +423,41 @@
     if (mode !== 'survival' || n <= 0) return;
     health -= n;
     lastDamage = performance.now();
-    flashDamage();
+    VC.UI.flashDamage();
     if (health <= 0) die();
   }
 
   function die() {
     health = MAX_HEALTH;
+    hunger = MAX_HUNGER;
     air = MAX_AIR;
     spawnPlayer();
-    showMessage('You died! Respawned at spawn.');
-    updateSurvivalUI(false);
+    VC.UI.toast('You died! Respawned at spawn.');
+    lastVitalKey = '';
   }
 
   function respawn() {
     spawnPlayer();
   }
 
-  // ---------- game mode ----------
-
   function setMode(m) {
     mode = m;
     player.vy = 0;
     if (m === 'survival') {
       health = MAX_HEALTH;
+      hunger = MAX_HUNGER;
       air = MAX_AIR;
       fallPeak = player.y;
     }
-    updateModeUI();
+    lastVitalKey = '';
+    VC.UI.setModeUI(mode);
+    VC.UI.setVitals(health, hunger, air, MAX_AIR, mode, false);
     scheduleSave();
+  }
+
+  function selectSlot(index) {
+    selectedSlot = index;
+    VC.UI.setSelected(index);
   }
 
   // ---------- persistence ----------
@@ -274,7 +473,10 @@
       localStorage.setItem(SAVE_KEY, JSON.stringify({
         world: world.serialize(),
         player: { x: player.x, y: player.y, z: player.z, yaw: player.yaw, pitch: player.pitch },
-        inventory: inventory,
+        inventory: inventory.serialize(),
+        selectedSlot: selectedSlot,
+        health: health,
+        hunger: hunger,
         mode: mode
       }));
     } catch (e) { /* storage full */ }
@@ -290,7 +492,10 @@
           player.x = save.player.x; player.y = save.player.y; player.z = save.player.z;
           player.yaw = save.player.yaw || 0; player.pitch = save.player.pitch || 0;
         }
-        if (save.inventory) inventory = save.inventory;
+        inventory.deserialize(save.inventory);
+        if (typeof save.selectedSlot === 'number') selectedSlot = save.selectedSlot;
+        if (typeof save.health === 'number') health = save.health;
+        if (typeof save.hunger === 'number') hunger = save.hunger;
         if (save.mode) mode = save.mode;
         fallPeak = player.y;
         return;
@@ -300,191 +505,87 @@
     spawnPlayer();
   }
 
-  // ---------- UI ----------
-
-  function makeIcon(tileName) {
-    var r = VC.Atlas.rect(tileName);
-    var c = document.createElement('canvas');
-    c.className = 'icon';
-    c.width = 36; c.height = 36;
-    var ctx = c.getContext('2d');
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(atlasCanvas, r.x, r.y, r.size, r.size, 0, 0, 36, 36);
-    return c;
-  }
-
-  function buildHotbar() {
-    var hotbar = document.getElementById('hotbar');
-    VC.HOTBAR.forEach(function (type, index) {
-      var def = VC.DEFS[type];
-      var slot = document.createElement('div');
-      slot.className = 'slot';
-      slot.title = def.name;
-
-      var key = document.createElement('span');
-      key.className = 'key';
-      key.textContent = String(index + 1);
-      slot.appendChild(key);
-
-      slot.appendChild(makeIcon(VC.Atlas.iconTile(type)));
-
-      var count = document.createElement('span');
-      count.className = 'count';
-      slot.appendChild(count);
-
-      slot.addEventListener('click', function () { selectSlot(index); });
-      hotbar.appendChild(slot);
-    });
-    updateHotbar();
-  }
-
-  function selectSlot(index) {
-    selectedSlot = index;
-    updateHotbar();
-  }
-
-  function updateHotbar() {
-    var slots = document.querySelectorAll('#hotbar .slot');
-    for (var i = 0; i < slots.length; i++) {
-      slots[i].classList.toggle('active', i === selectedSlot);
-      var type = VC.HOTBAR[i];
-      var countEl = slots[i].querySelector('.count');
-      if (countEl) {
-        countEl.textContent = mode === 'creative' ? '∞' : String(VC.Inventory.count(inventory, type));
-      }
-    }
-  }
-
-  function updateSurvivalUI(eyeInWater) {
-    var hearts = document.getElementById('health').children;
-    for (var i = 0; i < hearts.length; i++) {
-      var v = Math.max(0, Math.min(2, health - i * 2));
-      hearts[i].className = 'heart ' + (v === 2 ? 'full' : v === 1 ? 'half' : 'empty');
-    }
-    var bubbles = document.getElementById('air').children;
-    var filled = Math.ceil(air / MAX_AIR * bubbles.length);
-    for (var j = 0; j < bubbles.length; j++) {
-      bubbles[j].className = j < filled ? 'bubble full' : 'bubble';
-    }
-    document.getElementById('air').style.visibility = eyeInWater || air < MAX_AIR ? 'visible' : 'hidden';
-  }
-
-  function buildSurvivalUI() {
-    var healthEl = document.getElementById('health');
-    for (var i = 0; i < 10; i++) {
-      var h = document.createElement('span');
-      h.className = 'heart full';
-      h.textContent = '♥';
-      healthEl.appendChild(h);
-    }
-    var airEl = document.getElementById('air');
-    for (var j = 0; j < 10; j++) {
-      var b = document.createElement('span');
-      b.className = 'bubble full';
-      b.textContent = '●';
-      airEl.appendChild(b);
-    }
-  }
-
-  function updateModeUI() {
-    document.getElementById('gamemode-toggle').textContent =
-      mode === 'creative' ? 'Creative mode' : 'Survival mode';
-    document.getElementById('health').style.visibility = mode === 'survival' ? 'visible' : 'hidden';
-    if (mode !== 'survival') document.getElementById('air').style.visibility = 'hidden';
-    document.getElementById('controls-creative').classList.toggle('hidden', mode !== 'creative');
-    document.getElementById('controls-survival').classList.toggle('hidden', mode !== 'survival');
-    updateHotbar();
-  }
-
-  function updateMiningUI() {
-    document.getElementById('mine-progress').style.width =
-      (mining.active && mining.progress > 0 ? mining.progress * 100 : 0) + '%';
-  }
-
-  function updateDebug(dt) {
-    fpsFrames++;
-    fpsTime += dt;
-    if (fpsTime >= 0.5) {
-      fps = Math.round(fpsFrames / fpsTime);
-      fpsFrames = 0; fpsTime = 0;
-      document.getElementById('debug').textContent =
-        fps + ' FPS | ' +
-        player.x.toFixed(1) + ' ' + player.y.toFixed(1) + ' ' + player.z.toFixed(1) + ' | ' +
-        (mode === 'creative' ? 'Creative (flying)' : 'Survival') + ' | ' +
-        Object.keys(chunkMeshes).length + ' chunks';
-    }
-  }
-
-  function showMessage(text) {
-    var el = document.getElementById('message');
-    el.textContent = text;
-    el.style.opacity = '1';
-    if (messageTimer) clearTimeout(messageTimer);
-    messageTimer = setTimeout(function () { el.style.opacity = '0'; }, 3000);
-  }
-
-  function flashDamage() {
-    var el = document.getElementById('damage-flash');
-    el.style.transition = 'none';
-    el.style.opacity = '0.45';
-    requestAnimationFrame(function () {
-      el.style.transition = 'opacity 0.4s';
-      el.style.opacity = '0';
-    });
-  }
-
   // ---------- input ----------
+
+  function toggleInventory() {
+    if (VC.UI.isInventoryOpen()) {
+      VC.UI.closeInventory();
+    } else {
+      if (document.pointerLockElement) document.exitPointerLock();
+      mining.active = false;
+      VC.UI.openInventory(mode, function (itemId) {
+        if (mode !== 'creative') { VC.UI.toast('Survival: find items in the world'); return; }
+        var def = VC.ITEMS[itemId];
+        inventory.add(itemId, def.stack === 1 ? 1 : def.stack || 64);
+        VC.UI.setHotbar();
+        scheduleSave();
+      });
+    }
+  }
 
   function bindInput() {
     var canvas = renderer.domElement;
     canvas.addEventListener('click', function () {
-      if (document.pointerLockElement !== canvas) {
+      if (!VC.UI.isInventoryOpen() && document.pointerLockElement !== canvas) {
         var req = canvas.requestPointerLock();
         if (req && req.catch) req.catch(function () {});
       }
     });
     canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     canvas.addEventListener('mousedown', function (e) {
-      if (document.pointerLockElement !== canvas) return;
+      if (document.pointerLockElement !== canvas || VC.UI.isInventoryOpen()) return;
       e.preventDefault();
       if (e.button === 0) {
+        if (tryAttack()) return;
         if (mode === 'creative') {
           var hit = currentHit();
-          if (hit) breakBlock(hit.x, hit.y, hit.z);
+          if (hit && isFinite(VC.breakTime(hit.type))) {
+            var s = inventory.slots[selectedSlot];
+            if (s && VC.ITEMS[s.item].kind === 'tool') {
+              inventory.damageTool(selectedSlot, 1);
+              VC.UI.setHotbar();
+            }
+            breakBlock(hit.x, hit.y, hit.z);
+          }
         } else {
           mining.active = true;
         }
       } else if (e.button === 2) {
         var hit2 = currentHit();
-        if (hit2 && (hit2.nx !== 0 || hit2.ny !== 0 || hit2.nz !== 0)) {
+        if (!hit2) return;
+        if (hit2.type === VC.CHEST || hit2.type === VC.CHEST_EMPTY) {
+          openChest(hit2.x, hit2.y, hit2.z);
+          return;
+        }
+        var s = inventory.slots[selectedSlot];
+        if (s && VC.ITEMS[s.item].kind === 'food') { eat(); return; }
+        if (hit2.nx !== 0 || hit2.ny !== 0 || hit2.nz !== 0) {
           placeBlock(hit2.x + hit2.nx, hit2.y + hit2.ny, hit2.z + hit2.nz);
         }
       } else if (e.button === 1) {
-        var hit3 = currentHit();
-        if (hit3) {
-          var slot = VC.HOTBAR.indexOf(hit3.type);
-          if (slot >= 0) selectSlot(slot);
-        }
+        pickBlock();
       }
     });
     window.addEventListener('mouseup', function (e) {
       if (e.button === 0) mining.active = false;
     });
     document.addEventListener('mousemove', function (e) {
-      if (document.pointerLockElement !== canvas) return;
+      if (document.pointerLockElement !== canvas || VC.UI.isInventoryOpen()) return;
       player.yaw -= e.movementX * MOUSE_SENS;
       player.pitch -= e.movementY * MOUSE_SENS;
       player.pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, player.pitch));
     });
     document.addEventListener('keydown', function (e) {
       var k = e.key.toLowerCase();
+      if (k === 'e' && !e.repeat) { toggleInventory(); return; }
+      if (VC.UI.isInventoryOpen()) return;
       if (k === 'w' || k === 'a' || k === 's' || k === 'd') keys[k] = true;
       if (k === ' ') { keys.space = true; e.preventDefault(); }
       if (k === 'shift') keys.shift = true;
       if (e.repeat) return;
       if (k === 'g') setMode(mode === 'creative' ? 'survival' : 'creative');
       var index = parseInt(e.key, 10) - 1;
-      if (index >= 0 && index < VC.HOTBAR.length) selectSlot(index);
+      if (index >= 0 && index < 9) selectSlot(index);
     });
     document.addEventListener('keyup', function (e) {
       var k = e.key.toLowerCase();
@@ -493,9 +594,9 @@
       if (k === 'shift') keys.shift = false;
     });
     window.addEventListener('wheel', function (e) {
-      if (document.pointerLockElement !== canvas) return;
+      if (document.pointerLockElement !== canvas || VC.UI.isInventoryOpen()) return;
       var dir = e.deltaY > 0 ? 1 : -1;
-      selectSlot((selectedSlot + dir + VC.HOTBAR.length) % VC.HOTBAR.length);
+      selectSlot((selectedSlot + dir + 9) % 9);
     }, { passive: true });
     window.addEventListener('resize', function () {
       camera.aspect = window.innerWidth / window.innerHeight;
@@ -543,6 +644,10 @@
       scene = new THREE.Scene();
       scene.background = new THREE.Color(0x87ceeb);
       scene.fog = new THREE.Fog(0x87ceeb, 60, 140);
+      scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+      var sun = new THREE.DirectionalLight(0xffffff, 0.5);
+      sun.position.set(0.5, 1, 0.3);
+      scene.add(sun);
 
       camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 300);
       camera.rotation.order = 'YXZ';
@@ -553,8 +658,6 @@
       );
       highlighter.visible = false;
       scene.add(highlighter);
-
-      buildSurvivalUI();
     } catch (e) {
       loadingError(e);
       return;
@@ -582,6 +685,7 @@
       setTimeout(function () {
         try {
           loadGame();
+          mobs = new VC.MobManager(scene, world);
         } catch (e) {
           loadingError(e);
           return;
@@ -591,10 +695,11 @@
           setLoading(55 + Math.round(done / total * 40), 'Building chunks… ' + done + '/' + total);
         }, function () {
           try {
-            buildHotbar();
+            VC.UI.init(atlasCanvas, inventory, selectedSlot);
+            VC.UI.onSelect = selectSlot;
             bindInput();
-            updateModeUI();
-            updateSurvivalUI(false);
+            VC.UI.setModeUI(mode);
+            VC.UI.setVitals(health, hunger, air, MAX_AIR, mode, false);
             setLoading(100, 'Ready!');
             var overlay = document.getElementById('loading');
             overlay.classList.add('done');
@@ -615,12 +720,28 @@
     requestAnimationFrame(loop);
     var dt = Math.min((t - lastT) / 1000, 0.05);
     lastT = t;
-    updatePlayer(dt);
+    if (!VC.UI.isInventoryOpen()) {
+      updatePlayer(dt);
+      mobs.update(dt, player, mobHooks);
+    }
+    attackCooldown = Math.max(0, attackCooldown - dt);
     updateMining(dt);
     camera.position.set(player.x, player.y + VC.Physics.EYE_HEIGHT, player.z);
     camera.rotation.set(player.pitch, player.yaw, 0);
     renderer.render(scene, camera);
-    updateDebug(dt);
+
+    fpsFrames++;
+    fpsTime += dt;
+    if (fpsTime >= 0.5) {
+      fps = Math.round(fpsFrames / fpsTime);
+      fpsFrames = 0; fpsTime = 0;
+      VC.UI.setDebug(
+        fps + ' FPS | ' +
+        player.x.toFixed(1) + ' ' + player.y.toFixed(1) + ' ' + player.z.toFixed(1) + ' | ' +
+        (mode === 'creative' ? 'Creative' : 'Survival') + ' | ' +
+        mobs.mobs.length + ' mobs'
+      );
+    }
   }
 
   window.addEventListener('load', init);

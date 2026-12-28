@@ -94,6 +94,7 @@
     this.seed = seed >>> 0;
     this.data = new Uint8Array(SX * SY * SZ);
     this.edits = new Map();
+    this.chests = new Map();
     this.heights = new Int16Array(SX * SZ);
     this.biomes = new Uint8Array(SX * SZ);
     this.generate();
@@ -129,12 +130,27 @@
       var p = k.split(',');
       edits.push([+p[0], +p[1], +p[2], type]);
     });
-    return { v: 3, seed: this.seed, edits: edits };
+    var chests = [];
+    this.chests.forEach(function (c) {
+      chests.push({ x: c.x, y: c.y, z: c.z, kind: c.kind, loot: c.loot });
+    });
+    return { v: 4, seed: this.seed, edits: edits, chests: chests };
   };
   World.deserialize = function (obj) {
     var w = new World(obj.seed);
     obj.edits.forEach(function (e) { w.setBlock(e[0], e[1], e[2], e[3]); });
+    if (obj.chests) {
+      obj.chests.forEach(function (c) {
+        w.chests.set(c.x + ',' + c.y + ',' + c.z,
+          { x: c.x, y: c.y, z: c.z, kind: c.kind, loot: c.loot });
+      });
+    }
     return w;
+  };
+  World.prototype.addChest = function (x, y, z, kind, rand) {
+    this.chests.set(x + ',' + y + ',' + z, {
+      x: x, y: y, z: z, kind: kind, loot: VC.rollLoot(kind, rand)
+    });
   };
 
   World.prototype.generate = function () {
@@ -143,6 +159,8 @@
     var cave = makeNoise3D(rand);
     var oreRand = VC.mulberry32((this.seed ^ 0x9e3779b9) >>> 0);
     var treeRand = VC.mulberry32((this.seed ^ 0x85ebca6b) >>> 0);
+    var structRand = VC.mulberry32((this.seed ^ 0xabcdef01) >>> 0);
+    var oreSpots = [];
     var x, y, z;
 
     var temps = new Float32Array(SX * SZ);
@@ -192,8 +210,8 @@
           } else {
             type = VC.STONE;
             var r = oreRand();
-            if (r < 0.010) type = VC.COAL_ORE;
-            else if (r < 0.010 + (y < 24 ? 0.012 : 0.005)) type = VC.IRON_ORE;
+            if (r < 0.004) oreSpots.push([x, y, z, VC.COAL_ORE]);
+            else if (r < 0.004 + (y < 24 ? 0.012 : 0.005)) oreSpots.push([x, y, z, VC.IRON_ORE]);
           }
           this.setRaw(x, y, z, type);
         }
@@ -225,6 +243,110 @@
         }
       }
     }
+
+    // ore veins grown from the recorded candidate spots
+    for (var v = 0; v < oreSpots.length; v++) {
+      var s = oreSpots[v];
+      if (this.getBlock(s[0], s[1], s[2]) !== VC.STONE) continue;
+      placeVein(this, s[0], s[1], s[2], s[3], oreRand, 3 + Math.floor(oreRand() * 4));
+    }
+
+    // structures with loot chests
+    for (var d = 0; d < 6; d++) this.generateDungeon(structRand);
+    for (var si = 0; si < 5; si++) this.generateSkyIsland(structRand);
+    for (var ru = 0; ru < 8; ru++) this.generateRuin(structRand);
+  };
+
+  function placeVein(world, x, y, z, type, rand, count) {
+    var spots = [[x, y, z]];
+    for (var i = 1; i < count; i++) {
+      var p = spots[Math.floor(rand() * spots.length)];
+      var dir = Math.floor(rand() * 6);
+      var nx = p[0] + (dir === 0 ? 1 : dir === 1 ? -1 : 0);
+      var ny = p[1] + (dir === 2 ? 1 : dir === 3 ? -1 : 0);
+      var nz = p[2] + (dir === 4 ? 1 : dir === 5 ? -1 : 0);
+      if (world.getBlock(nx, ny, nz) === VC.STONE) spots.push([nx, ny, nz]);
+    }
+    for (var j = 0; j < spots.length; j++) {
+      world.setRaw(spots[j][0], spots[j][1], spots[j][2], type);
+    }
+  }
+
+  // Buried brick room with a loot chest.
+  World.prototype.generateDungeon = function (rand) {
+    var x = 4 + Math.floor(rand() * (SX - 8));
+    var z = 4 + Math.floor(rand() * (SZ - 8));
+    var h = this.heights[x + z * SX];
+    var maxY = Math.min(h - 6, 20);
+    if (maxY < 5) return;
+    var y0 = 3 + Math.floor(rand() * (maxY - 3));
+    for (var dx = -3; dx <= 3; dx++) {
+      for (var dy = -1; dy <= 3; dy++) {
+        for (var dz = -3; dz <= 3; dz++) {
+          var edge = Math.abs(dx) === 3 || Math.abs(dz) === 3 || dy === -1 || dy === 3;
+          this.setRaw(x + dx, y0 + dy, z + dz, edge ? VC.BRICK : VC.AIR);
+        }
+      }
+    }
+    this.setRaw(x, y0, z, VC.CHEST);
+    this.addChest(x, y0, z, 'dungeon', rand);
+  };
+
+  // Floating island high in the sky with a chest and a small tree.
+  World.prototype.generateSkyIsland = function (rand) {
+    var x = 6 + Math.floor(rand() * (SX - 12));
+    var z = 6 + Math.floor(rand() * (SZ - 12));
+    var h = this.heights[x + z * SX];
+    var y = Math.max(40, h + 6) + Math.floor(rand() * 4);
+    if (y > SY - 8) return;
+    var R = 3;
+    for (var dx = -R; dx <= R; dx++) {
+      for (var dz = -R; dz <= R; dz++) {
+        var d2 = dx * dx + dz * dz;
+        if (d2 > R * R + 1) continue;
+        var depth = d2 > R * R - 2 ? 1 : 3;
+        for (var k = 0; k < depth; k++) {
+          this.setRaw(x + dx, y - k, z + dz, k === 0 ? VC.GRASS : VC.DIRT);
+        }
+      }
+    }
+    this.setRaw(x, y + 1, z, VC.CHEST);
+    this.addChest(x, y + 1, z, 'sky', rand);
+    if (rand() < 0.5) {
+      this.setRaw(x + 2, y + 1, z, VC.LOG);
+      this.setRaw(x + 2, y + 2, z, VC.LEAVES);
+      this.setRaw(x + 1, y + 2, z, VC.LEAVES);
+      this.setRaw(x + 3, y + 2, z, VC.LEAVES);
+      this.setRaw(x + 2, y + 2, z + 1, VC.LEAVES);
+      this.setRaw(x + 2, y + 2, z - 1, VC.LEAVES);
+      this.setRaw(x + 2, y + 3, z, VC.LEAVES);
+    }
+  };
+
+  // Surface stone-circle ruin with a chest in the middle.
+  World.prototype.generateRuin = function (rand) {
+    var x = 4 + Math.floor(rand() * (SX - 8));
+    var z = 4 + Math.floor(rand() * (SZ - 8));
+    var h = this.heights[x + z * SX];
+    var biome = this.biomes[x + z * SX];
+    if (h <= SEA + 1 || h >= 30 || biome === BIOME_SNOW) return;
+    for (var dx = -3; dx <= 3; dx++) {
+      for (var dz = -3; dz <= 3; dz++) {
+        var d2 = dx * dx + dz * dz;
+        if (d2 >= 6 && d2 <= 10) {
+          if (rand() < 0.8) {
+            var ph = 1 + Math.floor(rand() * 3);
+            for (var yy = 0; yy < ph; yy++) {
+              this.setRaw(x + dx, h + yy, z + dz, (dx + dz) % 2 === 0 ? VC.BRICK : VC.STONE);
+            }
+          }
+        } else if (d2 < 6) {
+          this.setRaw(x + dx, h, z + dz, VC.AIR);
+        }
+      }
+    }
+    this.setRaw(x, h, z, VC.CHEST);
+    this.addChest(x, h, z, 'ruin', rand);
   };
 
   World.prototype.raycast = function (ox, oy, oz, dx, dy, dz, maxDist, skipLiquids) {
@@ -243,7 +365,7 @@
     while (t <= maxDist) {
       var type = this.getBlock(x, y, z);
       if (type !== VC.AIR && !(skipLiquids && VC.isLiquid(type))) {
-        return { x: x, y: y, z: z, type: type, nx: nx, ny: ny, nz: nz };
+        return { x: x, y: y, z: z, type: type, nx: nx, ny: ny, nz: nz, dist: t };
       }
       if (tMaxX < tMaxY && tMaxX < tMaxZ) {
         x += stepX; t = tMaxX; tMaxX += tDeltaX; nx = -stepX; ny = 0; nz = 0;
