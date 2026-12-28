@@ -123,32 +123,41 @@
       var def = DEFS[type];
       return def ? def.tiles.side : null;
     },
-    build: function (onReady) {
+    build: function (onReady, onProgress) {
       var canvas = document.createElement('canvas');
       var rows = Math.ceil(TILES.length / ATLAS_COLS);
       canvas.width = ATLAS_COLS * TILE_SIZE;
       canvas.height = rows * TILE_SIZE;
       var ctx = canvas.getContext('2d');
       ctx.imageSmoothingEnabled = false;
-      var pending = 0, finished = false;
+      var pending = 0, finished = false, settled = 0, total = 0;
+      TILES.forEach(function (name) {
+        var src = (VC.TEXTURES && VC.TEXTURES[name]) || IMAGE_SOURCES[name];
+        if (src) total++;
+      });
       function finish() {
         if (pending === 0 && !finished) { finished = true; onReady(canvas); }
+      }
+      function settledOne() {
+        pending--; settled++;
+        if (onProgress && total > 0) onProgress(settled, total);
+        finish();
       }
       TILES.forEach(function (name, i) {
         if (!name) return;
         var x = (i % ATLAS_COLS) * TILE_SIZE;
         var y = Math.floor(i / ATLAS_COLS) * TILE_SIZE;
-        var src = IMAGE_SOURCES[name];
+        var src = (VC.TEXTURES && VC.TEXTURES[name]) || IMAGE_SOURCES[name];
         if (src) {
           pending++;
           var img = new Image();
           img.onload = function () {
             ctx.drawImage(img, x, y, TILE_SIZE, TILE_SIZE);
-            pending--; finish();
+            settledOne();
           };
           img.onerror = function () {
             drawGenerated(ctx, name, x, y);
-            pending--; finish();
+            settledOne();
           };
           img.src = src;
         } else {

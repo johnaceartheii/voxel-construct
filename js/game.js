@@ -56,10 +56,22 @@
     return new THREE.Mesh(g, material);
   }
 
-  function buildAllChunks() {
-    for (var cx = 0; cx < VC.SX / VC.CHUNK; cx++)
-      for (var cz = 0; cz < VC.SZ / VC.CHUNK; cz++)
-        buildChunk(cx, cz);
+  // Time-sliced so the loading bar can repaint between batches.
+  function buildAllChunks(onProgress, onDone) {
+    var cols = VC.SX / VC.CHUNK;
+    var total = cols * (VC.SZ / VC.CHUNK);
+    var done = 0;
+    function batch() {
+      var start = Date.now();
+      while (done < total && Date.now() - start < 12) {
+        buildChunk(done % cols, Math.floor(done / cols));
+        done++;
+      }
+      if (onProgress) onProgress(done, total);
+      if (done < total) setTimeout(batch, 0);
+      else onDone();
+    }
+    batch();
   }
 
   function onBlockChanged(x, y, z) {
@@ -293,11 +305,12 @@
   function makeIcon(tileName) {
     var r = VC.Atlas.rect(tileName);
     var c = document.createElement('canvas');
+    c.className = 'icon';
     c.width = 36; c.height = 36;
     var ctx = c.getContext('2d');
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(atlasCanvas, r.x, r.y, r.size, r.size, 0, 0, 36, 36);
-    return c.toDataURL();
+    return c;
   }
 
   function buildHotbar() {
@@ -313,10 +326,7 @@
       key.textContent = String(index + 1);
       slot.appendChild(key);
 
-      var img = document.createElement('img');
-      img.src = makeIcon(VC.Atlas.iconTile(type));
-      img.alt = def.name;
-      slot.appendChild(img);
+      slot.appendChild(makeIcon(VC.Atlas.iconTile(type)));
 
       var count = document.createElement('span');
       count.className = 'count';
@@ -507,52 +517,96 @@
 
   // ---------- boot ----------
 
+  function setLoading(pct, text) {
+    document.getElementById('loading-fill').style.width =
+      Math.max(0, Math.min(100, pct)) + '%';
+    if (text) document.getElementById('loading-text').textContent = text;
+  }
+
+  function loadingError(err) {
+    console.error(err);
+    var overlay = document.getElementById('loading');
+    overlay.style.display = 'flex';
+    overlay.classList.remove('done');
+    var text = document.getElementById('loading-text');
+    text.textContent = 'Failed to start: ' + (err && err.message ? err.message : String(err));
+    text.style.color = '#ff8080';
+  }
+
   function init() {
-    renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    document.getElementById('game').appendChild(renderer.domElement);
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      document.getElementById('game').appendChild(renderer.domElement);
 
-    scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x87ceeb);
-    scene.fog = new THREE.Fog(0x87ceeb, 60, 140);
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x87ceeb);
+      scene.fog = new THREE.Fog(0x87ceeb, 60, 140);
 
-    camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 300);
-    camera.rotation.order = 'YXZ';
+      camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 300);
+      camera.rotation.order = 'YXZ';
 
-    highlighter = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(1.002, 1.002, 1.002)),
-      new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.5 })
-    );
-    highlighter.visible = false;
-    scene.add(highlighter);
+      highlighter = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(1.002, 1.002, 1.002)),
+        new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.5 })
+      );
+      highlighter.visible = false;
+      scene.add(highlighter);
 
-    buildSurvivalUI();
+      buildSurvivalUI();
+    } catch (e) {
+      loadingError(e);
+      return;
+    }
 
-    document.getElementById('loading').textContent = 'Loading textures…';
+    setLoading(5, 'Loading textures…');
     VC.Atlas.build(function (canvas) {
-      atlasCanvas = canvas;
-      var texture = new THREE.CanvasTexture(canvas);
-      texture.magFilter = THREE.NearestFilter;
-      texture.minFilter = THREE.NearestFilter;
-      texture.generateMipmaps = false;
-      solidMaterial = new THREE.MeshBasicMaterial({ map: texture, vertexColors: true });
-      waterMaterial = new THREE.MeshBasicMaterial({
-        map: texture, vertexColors: true, transparent: true, opacity: 0.75,
-        depthWrite: false, side: THREE.DoubleSide
-      });
+      try {
+        atlasCanvas = canvas;
+        var texture = new THREE.CanvasTexture(canvas);
+        texture.magFilter = THREE.NearestFilter;
+        texture.minFilter = THREE.NearestFilter;
+        texture.generateMipmaps = false;
+        solidMaterial = new THREE.MeshBasicMaterial({ map: texture, vertexColors: true });
+        waterMaterial = new THREE.MeshBasicMaterial({
+          map: texture, vertexColors: true, transparent: true, opacity: 0.75,
+          depthWrite: false, side: THREE.DoubleSide
+        });
+      } catch (e) {
+        loadingError(e);
+        return;
+      }
 
-      document.getElementById('loading').textContent = 'Generating terrain…';
+      setLoading(40, 'Generating terrain…');
       setTimeout(function () {
-        loadGame();
-        buildAllChunks();
-        buildHotbar();
-        bindInput();
-        updateModeUI();
-        updateSurvivalUI(false);
-        document.getElementById('loading').style.display = 'none';
-        requestAnimationFrame(loop);
+        try {
+          loadGame();
+        } catch (e) {
+          loadingError(e);
+          return;
+        }
+        setLoading(55, 'Building chunks…');
+        buildAllChunks(function (done, total) {
+          setLoading(55 + Math.round(done / total * 40), 'Building chunks… ' + done + '/' + total);
+        }, function () {
+          try {
+            buildHotbar();
+            bindInput();
+            updateModeUI();
+            updateSurvivalUI(false);
+            setLoading(100, 'Ready!');
+            var overlay = document.getElementById('loading');
+            overlay.classList.add('done');
+            setTimeout(function () { overlay.style.display = 'none'; }, 450);
+            requestAnimationFrame(loop);
+          } catch (e) {
+            loadingError(e);
+          }
+        });
       }, 50);
+    }, function (settled, total) {
+      setLoading(5 + Math.round(settled / total * 30), 'Loading textures… ' + settled + '/' + total);
     });
   }
 

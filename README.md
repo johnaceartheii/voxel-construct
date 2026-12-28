@@ -58,7 +58,8 @@ The world (seed + your edits), player position, inventory, and game mode auto-sa
 ## Technical notes
 
 - **Chunked meshing**: the 128×128×64 world is split into 16×16 chunks; only exposed block faces are emitted into merged `BufferGeometry` meshes (one draw call per chunk per material). Editing a block rebuilds only the affected chunk(s) in under a millisecond.
-- **Texture atlas**: the original voxel.css textures (`res/`) are downscaled into a runtime-generated atlas along with procedurally drawn stone, sand, snow, brick, ore, and bedrock tiles. Nearest-neighbor filtering keeps the pixel-art look.
+- **Texture atlas**: the original voxel.css textures are embedded as data URLs in `js/textures.js` (originals kept in `res/`) and drawn into a runtime atlas along with procedurally drawn stone, sand, snow, brick, ore, and bedrock tiles. Embedding keeps the game working from `file://` as well as a web server, with no canvas tainting. Nearest-neighbor filtering keeps the pixel-art look.
+- **Loading screen**: a progress bar tracks texture loading, terrain generation, and chunk meshing (time-sliced so it can repaint). Boot errors are shown in the loading overlay instead of hanging silently.
 - **Code layout**: `js/blocks.js` (block definitions, inventory, atlas), `js/world.js` (generation, storage, raycasting, meshing), `js/physics.js` (AABB collision and movement), `js/game.js` (Three.js app, input, UI, game modes).
 - Face shading is baked into vertex colors; water renders in a separate transparent pass.
 

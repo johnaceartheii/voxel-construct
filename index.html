@@ -6,6 +6,7 @@
   <title>Voxelcraft</title>
   <link rel="stylesheet" href="css/style.css">
   <script src="js/three.min.js" defer></script>
+  <script src="js/textures.js" defer></script>
   <script src="js/blocks.js" defer></script>
   <script src="js/world.js" defer></script>
   <script src="js/physics.js" defer></script>
@@ -38,6 +39,11 @@
   </header>
 
   <footer id="hotbar"></footer>
-  <div id="loading">Loading…</div>
+  <div id="loading">
+    <div id="loading-inner">
+      <div id="loading-text">Loading…</div>
+      <div id="loading-bar"><div id="loading-fill"></div></div>
+    </div>
+  </div>
 </body>
 </html>

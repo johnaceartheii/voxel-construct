@@ -246,7 +246,8 @@ html, body {
   background: rgba(255, 215, 94, 0.22);
 }
 
-#hotbar .slot img {
+#hotbar .slot img,
+#hotbar .slot canvas.icon {
   width: 34px;
   height: 34px;
   image-rendering: pixelated;
@@ -286,4 +287,38 @@ html, body {
   background: #10121a;
   color: #f0f0f0;
   font-size: 20px;
+  transition: opacity 0.4s;
+}
+
+#loading.done {
+  opacity: 0;
+  pointer-events: none;
+}
+
+#loading-inner {
+  width: 320px;
+  max-width: 80vw;
+  text-align: center;
+}
+
+#loading-text {
+  margin-bottom: 14px;
+  font-size: 16px;
+}
+
+#loading-bar {
+  width: 100%;
+  height: 14px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 7px;
+  overflow: hidden;
+}
+
+#loading-fill {
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, #7dc878, #ffd75e);
+  border-radius: 6px;
+  transition: width 0.2s ease;
 }
