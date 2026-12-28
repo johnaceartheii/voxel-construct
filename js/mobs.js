@@ -135,7 +135,7 @@
       health: def.health, maxHealth: def.health,
       model: model, yaw: 0, walkPhase: 0,
       wanderTimer: 0, wanderX: 0, wanderZ: 0,
-      attackTimer: 0, fuse: 0, dead: false
+      attackTimer: 0, fuse: 0, dead: false, flashTimer: 0, stun: 0
     };
     this.mobs.push(mob);
     return mob;
@@ -143,7 +143,7 @@
 
   MobManager.prototype.removeMob = function (mob) {
     mob.dead = true;
-    this.scene.remove(mob.model.group);
+    if (mob.model) this.scene.remove(mob.model.group);
     var i = this.mobs.indexOf(mob);
     if (i >= 0) this.mobs.splice(i, 1);
   };
@@ -287,6 +287,18 @@
         moving = mx !== 0 || mz !== 0;
       }
 
+      if (mob.stun > 0) {
+        mob.stun -= dt;
+        mx = 0; mz = 0; moving = false;
+      }
+      if (mob.flashTimer > 0) {
+        mob.flashTimer -= dt;
+        if (mob.flashTimer <= 0 && mob.model) {
+          var fusing = def.explosive && mob.fuse > 0;
+          mob.model.bodyMat.color.setHex(fusing ? 0xff3030 : def.bodyColor);
+        }
+      }
+
       if (moving) {
         moveMob(this, mob, dt, mx * def.speed, mz * def.speed);
         mob.yaw = Math.atan2(mx, mz);
@@ -336,6 +348,10 @@
   MobManager.prototype.damageMob = function (mob, amount, hooks) {
     if (mob.dead) return;
     mob.health -= amount;
+    // hit feedback: white flash and a brief stun
+    mob.flashTimer = 0.15;
+    mob.stun = 0.25;
+    if (mob.model && mob.model.bodyMat) mob.model.bodyMat.color.setHex(0xffffff);
     if (mob.health <= 0) {
       var def = DEFS[mob.type];
       hooks.onMobDeath(mob, def);

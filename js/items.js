@@ -24,7 +24,9 @@
     stick: { name: 'Stick', kind: 'item', stack: 64, icon: 'icon_stick' },
     coal: { name: 'Coal', kind: 'item', stack: 64, icon: 'icon_coal' },
     apple: { name: 'Apple', kind: 'food', food: 4, stack: 64, icon: 'icon_apple' },
+    golden_apple: { name: 'Golden Apple', kind: 'food', food: 8, heal: 4, stack: 16, icon: 'icon_golden_apple' },
     bread: { name: 'Bread', kind: 'food', food: 5, stack: 64, icon: 'icon_bread' },
+    cookie: { name: 'Cookie', kind: 'food', food: 2, stack: 64, icon: 'icon_cookie' },
     porkchop: { name: 'Porkchop', kind: 'food', food: 6, stack: 64, icon: 'icon_porkchop' },
     rotten_flesh: { name: 'Rotten Flesh', kind: 'food', food: 2, stack: 64, icon: 'icon_flesh' }
   };
@@ -170,14 +172,17 @@
       loot.push([pick(foods), 2 + Math.floor(rand() * 3)]);
       loot.push([pick(blocks), 8 + Math.floor(rand() * 9)]);
       if (rand() < 0.5) loot.push([pick(foods), 1 + Math.floor(rand() * 2)]);
+      if (rand() < 0.2) loot.push(['golden_apple', 1]);
     } else if (kind === 'sky') {
       loot.push([pick(foods), 3 + Math.floor(rand() * 3)]);
       if (rand() < 0.6) loot.push([tool(['wood', 'stone', 'iron']), 1]);
       loot.push([pick(blocks), 4 + Math.floor(rand() * 5)]);
+      if (rand() < 0.3) loot.push(['cookie', 2]);
     } else {
       loot.push([pick(foods), 1 + Math.floor(rand() * 3)]);
       if (rand() < 0.35) loot.push([tool(['wood', 'stone']), 1]);
       loot.push([pick(blocks), 4 + Math.floor(rand() * 8)]);
+      if (rand() < 0.5) loot.push(['cookie', 1 + Math.floor(rand() * 3)]);
     }
     return loot;
   }
@@ -299,6 +304,30 @@
       px(ctx, 7, 3, 1, 3, '#6b4226');
       px(ctx, 8, 3, 3, 2, '#3a9a3a');
       px(ctx, 5, 6, 2, 2, '#f07070');
+    },
+    icon_golden_apple: function (ctx) {
+      for (var y = 0; y < 16; y++) {
+        for (var x = 0; x < 16; x++) {
+          var d = Math.sqrt((x - 7.5) * (x - 7.5) + (y - 9) * (y - 9));
+          if (d <= 4.5) px(ctx, x, y, 1, 1, d > 3.5 ? '#d4a017' : '#f4c542');
+        }
+      }
+      px(ctx, 7, 3, 1, 3, '#6b4226');
+      px(ctx, 8, 3, 3, 2, '#3a9a3a');
+      px(ctx, 5, 6, 2, 2, '#ffe08a');
+      px(ctx, 9, 10, 2, 2, '#ffe08a');
+    },
+    icon_cookie: function (ctx) {
+      for (var y = 0; y < 16; y++) {
+        for (var x = 0; x < 16; x++) {
+          var d = Math.sqrt((x - 7.5) * (x - 7.5) + (y - 7.5) * (y - 7.5));
+          if (d <= 5.5) px(ctx, x, y, 1, 1, d > 4.5 ? '#a87838' : '#c89050');
+        }
+      }
+      px(ctx, 5, 5, 2, 2, '#6b4226');
+      px(ctx, 9, 7, 2, 2, '#6b4226');
+      px(ctx, 6, 10, 2, 2, '#6b4226');
+      px(ctx, 10, 3, 1, 1, '#6b4226');
     },
     icon_bread: function (ctx) {
       px(ctx, 3, 5, 10, 7, '#c89050');

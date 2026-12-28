@@ -45,6 +45,7 @@
     var icon = slot.querySelector('.icon');
     var count = slot.querySelector('.count');
     var durability = slot.querySelector('.durability');
+    if (!icon || !count || !durability) return;
     if (s) {
       var def = VC.ITEMS[s.item];
       icon.src = VC.iconDataURL(def.icon, atlasCanvas);
@@ -145,7 +146,18 @@
         craftGridEl.appendChild(slot);
       })(i);
     }
-    el('craft-result').addEventListener('click', function () { clickSlot('result', 0); });
+    var resultEl = el('craft-result');
+    resultEl.innerHTML = '';
+    var rIcon = document.createElement('img');
+    rIcon.className = 'icon';
+    resultEl.appendChild(rIcon);
+    var rCount = document.createElement('span');
+    rCount.className = 'count';
+    resultEl.appendChild(rCount);
+    var rDur = document.createElement('div');
+    rDur.className = 'durability';
+    resultEl.appendChild(rDur);
+    resultEl.addEventListener('click', function () { clickSlot('result', 0); });
 
     // main inventory (slots 9-35) and hotbar row (slots 0-8)
     var mainGrid = el('main-grid');
@@ -365,7 +377,6 @@
       inventoryOpen = true;
       onPickCallback = onPick;
       onChangeCallback = onChange;
-      mouseStack = null;
       el('inventory-screen').classList.remove('hidden');
       el('creative-grid').classList.toggle('hidden', mode !== 'creative');
       el('survival-layout').classList.toggle('hidden', mode !== 'survival');
@@ -380,7 +391,7 @@
       inventoryOpen = false;
       onPickCallback = null;
       onChangeCallback = null;
-      mouseStack = null;
+      // keep mouseStack: items held on the cursor must survive closing
       el('inventory-screen').classList.add('hidden');
       el('mouse-stack').classList.add('hidden');
     }

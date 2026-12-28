@@ -190,7 +190,7 @@
 
   function updateTargetInfo(hit) {
     var mobHit = currentMobHit();
-    if (mobHit && (!hit || mobHit.dist < hit.dist)) {
+    if (mobHit && (!hit || mobHit.dist <= hit.dist + 0.5)) {
       VC.UI.setTarget(VC.MOB_DEFS[mobHit.mob.type].name);
     } else if (hit) {
       VC.UI.setTarget(VC.DEFS[hit.type].name);
@@ -260,14 +260,21 @@
     if (!s) return;
     var def = VC.ITEMS[s.item];
     if (def.kind !== 'food') return;
-    if (hunger >= MAX_HUNGER) { VC.UI.toast('You are not hungry'); return; }
-    hunger = Math.min(MAX_HUNGER, hunger + def.food);
+    if (mode === 'survival' && hunger >= MAX_HUNGER && !def.heal) {
+      VC.UI.toast('You are not hungry');
+      return;
+    }
+    if (mode === 'survival') {
+      hunger = Math.min(MAX_HUNGER, hunger + def.food);
+      if (def.heal) health = Math.min(MAX_HEALTH, health + def.heal);
+    }
     inventory.removeAt(selectedSlot, 1);
     VC.Sfx.play('eat');
     viewmodel.swingItem();
-    VC.UI.toast('Ate ' + def.name);
+    VC.UI.toast('Ate ' + def.name + (mode === 'survival' ? ' (hunger ' + Math.round(hunger) + '/' + MAX_HUNGER + ')' : ''));
     VC.UI.setHotbar();
     refreshHeldItem();
+    lastVitalKey = '';
     scheduleSave();
   }
 
@@ -302,8 +309,9 @@
     var mobHit = currentMobHit();
     if (!mobHit) return false;
     var blockHit = currentHit();
-    if (blockHit && blockHit.dist < mobHit.dist) return false;
-    var dmg = mode === 'creative' ? 10 : 1;
+    // small tolerance so aiming at a mob's legs (ground behind it) still hits
+    if (blockHit && blockHit.dist + 0.5 < mobHit.dist) return false;
+    var dmg = mode === 'creative' ? 10 : 2;
     var s = inventory.slots[selectedSlot];
     if (s) {
       var def = VC.ITEMS[s.item];
@@ -652,14 +660,15 @@
           mining.active = true;
         }
       } else if (e.button === 2) {
+        // eating works looking anywhere, not only at a block
+        var s = inventory.slots[selectedSlot];
+        if (s && VC.ITEMS[s.item].kind === 'food') { eat(); return; }
         var hit2 = currentHit();
         if (!hit2) return;
         if (hit2.type === VC.CHEST || hit2.type === VC.CHEST_EMPTY) {
           openChest(hit2.x, hit2.y, hit2.z);
           return;
         }
-        var s = inventory.slots[selectedSlot];
-        if (s && VC.ITEMS[s.item].kind === 'food') { eat(); return; }
         if (hit2.nx !== 0 || hit2.ny !== 0 || hit2.nz !== 0) {
           placeBlock(hit2.x + hit2.nx, hit2.y + hit2.ny, hit2.z + hit2.nz);
         }
