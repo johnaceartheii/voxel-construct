@@ -18,9 +18,9 @@
 
     // arm
     var armMat = new THREE.MeshLambertMaterial({ color: 0xc99e7a });
-    this.arm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.5), armMat);
-    this.arm.position.set(0.32, -0.34, -0.55);
-    this.arm.rotation.set(-0.35, 0.25, 0.1);
+    this.arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.5), armMat);
+    this.arm.position.set(0.30, -0.36, -0.8);
+    this.arm.rotation.set(-0.3, 0.2, 0.05);
     this.root.add(this.arm);
 
     this.itemHolder = new THREE.Group();
@@ -87,15 +87,15 @@
         new THREE.MeshBasicMaterial({ map: side }),
         new THREE.MeshBasicMaterial({ map: side })
       ];
-      var cube = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.32), mats);
-      cube.position.set(0.34, -0.26, -0.62);
+      var cube = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), mats);
+      cube.position.set(0.32, -0.28, -0.85);
       cube.rotation.set(0.15, 0.65, 0.08);
       this.itemHolder.add(cube);
     } else {
       var tex = this.iconTexture(itemId);
       var mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide });
-      var plane = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.4), mat);
-      plane.position.set(0.36, -0.28, -0.6);
+      var plane = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.38), mat);
+      plane.position.set(0.34, -0.3, -0.82);
       plane.rotation.set(0.1, -0.5, -0.45);
       this.itemHolder.add(plane);
     }
@@ -122,6 +122,11 @@
   };
 
   Viewmodel.prototype.render = function (renderer, scene, camera) {
+    // The viewmodel is a second render pass: disable autoClear so it does not
+    // wipe the world, clear manually at frame start, then clear only depth
+    // before drawing the viewmodel on top.
+    renderer.autoClear = false;
+    renderer.clear();
     renderer.render(scene, camera);
     renderer.clearDepth();
     renderer.render(this.scene, this.camera);

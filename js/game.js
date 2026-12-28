@@ -745,6 +745,7 @@
       renderer = new THREE.WebGLRenderer({ antialias: true });
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setClearColor(0x87ceeb, 1);
       document.getElementById('game').appendChild(renderer.domElement);
 
       scene = new THREE.Scene();
