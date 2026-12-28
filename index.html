@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Voxel Construct</title>
+  <link rel="stylesheet" href="css/voxel.css">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/voxelcss.js"></script>
+  <script src="js/game.js" defer></script>
+</head>
+<body>
+  <div id="game"></div>
+
+  <header id="hud">
+    <h1>Voxel Construct</h1>
+    <p class="controls">
+      Drag to orbit &middot; Shift+drag to pan &middot; Scroll to zoom<br>
+      Left-click a face to place &middot; Right-click to remove<br>
+      Keys 1&ndash;8 or click a slot to select a block
+    </p>
+    <p class="stats"><span id="block-count">0</span> blocks &middot; auto-saved locally</p>
+    <button id="reset-world" type="button">Reset world</button>
+  </header>
+
+  <footer id="hotbar"></footer>
+</body>
+</html>

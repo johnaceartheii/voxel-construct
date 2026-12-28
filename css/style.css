@@ -1,0 +1,140 @@
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: linear-gradient(#7ec0ee 0%, #bfe3f5 70%, #e8f6fd 100%);
+  font-family: "Segoe UI", Helvetica, Arial, sans-serif;
+}
+
+#game {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+#hud {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 10;
+  max-width: 280px;
+  padding: 12px 16px;
+  background: rgba(20, 24, 32, 0.72);
+  color: #f0f0f0;
+  border-radius: 8px;
+  user-select: none;
+}
+
+#hud h1 {
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+#hud .controls {
+  margin: 0 0 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #c8d0dc;
+}
+
+#hud .stats {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: #9fe8a9;
+}
+
+#reset-world {
+  padding: 5px 12px;
+  font-size: 12px;
+  color: #f0f0f0;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+#reset-world:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+#hotbar {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  background: rgba(20, 24, 32, 0.72);
+  border-radius: 8px;
+  user-select: none;
+}
+
+#hotbar .slot {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.08);
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+#hotbar .slot:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+#hotbar .slot.active {
+  border-color: #ffd75e;
+  background: rgba(255, 215, 94, 0.22);
+}
+
+#hotbar .slot img {
+  width: 36px;
+  height: 36px;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+#hotbar .slot .swatch {
+  width: 36px;
+  height: 36px;
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+#hotbar .slot .key {
+  position: absolute;
+  top: 2px;
+  left: 5px;
+  font-size: 10px;
+  color: #c8d0dc;
+  pointer-events: none;
+}
+
+#hotbar .slot .name {
+  position: absolute;
+  bottom: -17px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  color: #f0f0f0;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.15s;
+  pointer-events: none;
+}
+
+#hotbar .slot:hover .name,
+#hotbar .slot.active .name {
+  opacity: 1;
+}
