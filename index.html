@@ -13,6 +13,8 @@
   <script src="js/world.js" defer></script>
   <script src="js/physics.js" defer></script>
   <script src="js/mobs.js" defer></script>
+  <script src="js/sfx.js" defer></script>
+  <script src="js/viewmodel.js" defer></script>
   <script src="js/ui.js" defer></script>
   <script src="js/game.js" defer></script>
 </head>
@@ -54,9 +56,19 @@
   <div id="inventory-screen" class="hidden">
     <div id="inventory-panel">
       <div id="inventory-title">Inventory</div>
-      <div id="inventory-grid"></div>
+      <div id="creative-grid"></div>
+      <div id="survival-layout" class="hidden">
+        <div id="craft-area">
+          <div id="craft-grid"></div>
+          <div id="craft-arrow">→</div>
+          <div id="craft-result" class="slot result"></div>
+        </div>
+        <div id="main-grid"></div>
+        <div id="inv-hotbar"></div>
+      </div>
       <div id="inventory-hint"></div>
     </div>
+    <img id="mouse-stack" class="hidden" alt="">
   </div>
 
   <div id="loading">

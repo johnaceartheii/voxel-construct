@@ -1,16 +1,16 @@
 # Voxelcraft
 
-A Minecraft-like first-person voxel game rendered with [Three.js](https://threejs.org/) (WebGL). No build step or dependencies — open `index.html` in a browser (works from `file://` too) or serve this folder with any static file server. Three.js r128 and the Silkscreen pixel font are bundled locally.
+A Minecraft-like first-person voxel game rendered with [Three.js](https://threejs.org/) (WebGL). No build step or dependencies — open `index.html` in a browser (works from `file://` too) or serve this folder with any static file server. Three.js r128 and the Silkscreen pixel font are bundled locally; all sound effects are synthesized with the Web Audio API.
 
 ## Game modes
 
-Switch with **G** or the button in the top-left panel. The choice is saved with the world. Both modes start with an **empty hotbar** — you earn your gear.
+Switch with **G** or the button in the top-left panel. Both modes start with an **empty inventory** — you earn your gear.
 
 ### Survival mode
 
 - Walk, jump, sneak, and swim; water slows you down and you drown if you stay under too long
-- **Hold left-click to mine** — break time depends on the block, and the right tool is 4× faster (pickaxe for stone/ore, axe for logs, shovel for dirt/sand, sword for leaves)
-- Tools have **durability** and break; swords also deal 4 damage to mobs (bare hands: 1)
+- **Hold left-click to mine** — break time depends on the block; the right tool tier is faster (wood ×2, stone ×4, iron ×6)
+- Tools have **durability** and break; swords deal tier-based damage to mobs
 - **Hunger** drains over time — eat apples, bread, porkchop, or rotten flesh (right-click with food selected)
 - Health with fall damage and drowning; slow regeneration when well-fed
 - Mobs: **pigs** wander and drop porkchop, **zombies** chase and hit you (drop rotten flesh), **creepers** approach and **explode**, destroying blocks
@@ -20,7 +20,18 @@ Switch with **G** or the button in the top-left panel. The choice is saved with 
 
 - Fly with `Space` (up) and `Shift` (down), no gravity or fall damage
 - Instant breaking, heavy melee damage
-- Press **E** for the inventory screen and click any item to add it to your hotbar
+- Press **E** for the creative item picker
+
+## Survival inventory & crafting
+
+Press **E** for the full inventory screen:
+
+- **36 slots**: 9 hotbar + 27 main inventory. Click items to pick up, place, merge, or swap (the held stack follows your cursor)
+- **3×3 crafting grid + result slot**: click the result to craft. Recipes include:
+  - 1 log → 4 **planks** (a placeable block)
+  - 2 planks → 4 **sticks**
+  - Pickaxe / axe / shovel / sword in **wood, stone, and iron** tiers (3 material + 2 sticks, etc.; axes also match mirrored)
+- Coal ore drops **coal**; iron ore doubles as the iron tool material
 
 ## Controls
 
@@ -31,37 +42,36 @@ Switch with **G** or the button in the top-left panel. The choice is saved with 
 | Mine / attack | Hold or click left mouse button |
 | Place / eat / open chest | Right mouse button |
 | Pick block | Middle mouse button |
-| Inventory screen | `E` |
+| Inventory & crafting | `E` |
 | Select hotbar slot | Scroll wheel or keys `1`–`9` |
 | Toggle game mode | `G` |
+| Mute sound | `M` |
 
-## World generation
+A **first-person viewmodel** shows your arm and held item (textured block cube or item sprite) with swing and walk-bob animation.
 
-Each world is generated from a seed with:
+## World
 
-- **Continental + ridged noise** terrain: rolling hills, mountain peaks, oceans, lakes, beaches
-- **Biomes** from temperature percentiles: plains with trees, desert, snow
-- **3D noise caves**, and **ore veins** of coal and iron (more iron deeper)
-- **Structures with loot chests**:
-  - **Dungeons** — buried brick rooms underground
-  - **Sky islands** — floating islands high above the terrain (unconventional loot)
-  - **Stone-circle ruins** — broken pillars on the surface
-- Chests contain tools, food, and blocks; loot and opened state persist in saves
+- **1024×1024 block playable area** (±512), generated **chunk by chunk on demand** as you travel — chunks stream in/out around you with a bounded cache, so memory stays flat
+- **Continental + ridged noise** terrain: hills, mountain peaks, oceans, lakes, beaches
+- **Biomes**: plains with trees, desert, snow
+- **3D noise caves**, **ore veins** of coal and iron
+- **Structures with loot chests**: underground **dungeons**, floating **sky islands**, surface **stone-circle ruins**. Chest loot is derived deterministically from its position and persists via edits
+- Mobs spawn procedurally around you
 
-## HUD
+## Sound
 
-Minecraft-inspired: Silkscreen pixel font, gray GUI panels and buttons, pixel-art hearts, hunger drumsticks and air bubbles, a difference-blend crosshair, item tooltips (hover or selected slot), a looked-at block/mob name under the crosshair, tool durability bars, and an F3-style debug readout.
+All SFX are synthesized with Web Audio (no audio files): digging/breaking by material, placing, footsteps, eating, crafting, chest opening, hurt, explosions, and mob sounds. Press **M** to mute.
 
 ## Saving
 
-World (seed + edits + chests), player, inventory, vitals, and game mode auto-save to localStorage under `voxelcraft.save.v4`. **Reset world** generates a new terrain with a new seed.
+World seed + your edits, player, inventory, vitals, and game mode auto-save to localStorage under `voxelcraft.save.v5`. **Reset world** generates a new terrain with a new seed.
 
 ## Technical notes
 
-- **Chunked meshing**: the 128×128×64 world is split into 16×16 chunks; only exposed faces are emitted into merged `BufferGeometry` meshes. Editing a block rebuilds only the affected chunk(s) in under a millisecond.
-- **Texture atlas**: original voxel.css textures embedded as data URLs in `js/textures.js` (originals in `res/`), plus procedurally drawn stone, sand, snow, brick, ore, bedrock, and chest tiles.
-- **Code layout**: `js/blocks.js` (blocks + atlas), `js/items.js` (items, inventory, icons, loot), `js/world.js` (generation, structures, raycasting, meshing), `js/physics.js` (collision), `js/mobs.js` (mobs), `js/ui.js` (HUD), `js/game.js` (app glue).
-- Mobs are box models with generated face textures, lit by a directional light (chunk materials are unlit with baked face shading).
+- **Chunk-lazy world** (`js/world.js`): chunks are generated deterministically from the seed on demand (terrain, caves, ore veins, trees with cross-chunk canopies, structures), cached with LRU eviction, and overlaid with your edits for saving
+- **Chunked meshing**: only exposed faces are emitted into merged `BufferGeometry` meshes; chunks stream in/out around the player on a time-sliced queue
+- **Texture atlas**: original voxel.css textures embedded as data URLs in `js/textures.js` (originals in `res/`), plus procedurally drawn tiles
+- **Code layout**: `js/blocks.js`, `js/items.js` (items, inventory, recipes, icons), `js/world.js`, `js/physics.js`, `js/mobs.js`, `js/sfx.js`, `js/viewmodel.js`, `js/ui.js`, `js/game.js`
 
 ## Credits
 

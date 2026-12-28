@@ -35,9 +35,9 @@
   }
 
   function clampToWorld(p) {
-    var lo = PLAYER_RADIUS, hiX = VC.SX - PLAYER_RADIUS, hiZ = VC.SZ - PLAYER_RADIUS;
-    p.x = Math.max(lo, Math.min(hiX, p.x));
-    p.z = Math.max(lo, Math.min(hiZ, p.z));
+    var lo = -VC.WORLD_RADIUS + PLAYER_RADIUS, hi = VC.WORLD_RADIUS - PLAYER_RADIUS;
+    p.x = Math.max(lo, Math.min(hi, p.x));
+    p.z = Math.max(lo, Math.min(hi, p.z));
   }
 
   function moveHorizontal(world, p, axis, amount, canStep) {

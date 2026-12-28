@@ -20,25 +20,47 @@
     coal_ore: blockItem('Coal Ore', VC.COAL_ORE, 'coal_ore'),
     iron_ore: blockItem('Iron Ore', VC.IRON_ORE, 'iron_ore'),
     snow: blockItem('Snow Block', VC.SNOW, 'snow'),
-    pickaxe: { name: 'Pickaxe', kind: 'tool', tool: 'pickaxe', durability: 60, stack: 1, icon: 'icon_pickaxe' },
-    axe: { name: 'Axe', kind: 'tool', tool: 'axe', durability: 60, stack: 1, icon: 'icon_axe' },
-    shovel: { name: 'Shovel', kind: 'tool', tool: 'shovel', durability: 60, stack: 1, icon: 'icon_shovel' },
-    sword: { name: 'Sword', kind: 'tool', tool: 'sword', damage: 4, durability: 60, stack: 1, icon: 'icon_sword' },
+    planks: blockItem('Planks', VC.PLANKS, 'planks'),
+    stick: { name: 'Stick', kind: 'item', stack: 64, icon: 'icon_stick' },
+    coal: { name: 'Coal', kind: 'item', stack: 64, icon: 'icon_coal' },
     apple: { name: 'Apple', kind: 'food', food: 4, stack: 64, icon: 'icon_apple' },
     bread: { name: 'Bread', kind: 'food', food: 5, stack: 64, icon: 'icon_bread' },
     porkchop: { name: 'Porkchop', kind: 'food', food: 6, stack: 64, icon: 'icon_porkchop' },
     rotten_flesh: { name: 'Rotten Flesh', kind: 'food', food: 2, stack: 64, icon: 'icon_flesh' }
   };
 
+  // tool tiers: wood, stone, iron
+  var TIERS = {
+    wood: { label: 'Wooden', speed: 2, durability: 60, damage: 4 },
+    stone: { label: 'Stone', speed: 4, durability: 132, damage: 5 },
+    iron: { label: 'Iron', speed: 6, durability: 250, damage: 6 }
+  };
+  var TOOL_NAMES = { pickaxe: 'Pickaxe', axe: 'Axe', shovel: 'Shovel', sword: 'Sword' };
+  var TOOL_ICONS = { pickaxe: 'icon_pickaxe', axe: 'icon_axe', shovel: 'icon_shovel', sword: 'icon_sword' };
+  Object.keys(TIERS).forEach(function (tier) {
+    Object.keys(TOOL_NAMES).forEach(function (tool) {
+      var t = TIERS[tier];
+      var def = {
+        name: t.label + ' ' + TOOL_NAMES[tool],
+        kind: 'tool', tool: tool, tier: tier,
+        speed: t.speed, durability: t.durability, stack: 1,
+        icon: TOOL_ICONS[tool]
+      };
+      if (tool === 'sword') def.damage = t.damage;
+      ITEMS[tier + '_' + tool] = def;
+    });
+  });
+
   var TOOL_BLOCKS = {};
   TOOL_BLOCKS.pickaxe = [VC.STONE, VC.COAL_ORE, VC.IRON_ORE, VC.BRICK];
-  TOOL_BLOCKS.axe = [VC.LOG];
+  TOOL_BLOCKS.axe = [VC.LOG, VC.PLANKS];
   TOOL_BLOCKS.shovel = [VC.DIRT, VC.GRASS, VC.SAND, VC.SNOW];
   TOOL_BLOCKS.sword = [VC.LEAVES];
 
-  function toolMultiplier(toolType, blockType) {
+  function toolMultiplier(toolType, blockType, tier) {
     var list = TOOL_BLOCKS[toolType];
-    return list && list.indexOf(blockType) >= 0 ? 4 : 1;
+    if (!list || list.indexOf(blockType) < 0) return 1;
+    return TIERS[tier] ? TIERS[tier].speed : 4;
   }
 
   // block type -> item drops (grass drops dirt, leaves sometimes drop apples)
@@ -54,17 +76,19 @@
         if (rand() < 0.05) drops.push(['apple', 1]);
         return drops;
       case VC.BRICK: return [['brick', 1]];
-      case VC.COAL_ORE: return [['coal_ore', 1]];
+      case VC.COAL_ORE: return [['coal', 1]];
       case VC.IRON_ORE: return [['iron_ore', 1]];
       case VC.SNOW: return [['snow', 1]];
+      case VC.PLANKS: return [['planks', 1]];
       default: return [];
     }
   }
 
   // ---------- inventory ----------
+  // 36 slots: 0-8 hotbar, 9-35 main inventory.
 
   function Inventory() {
-    this.slots = [null, null, null, null, null, null, null, null, null];
+    this.slots = new Array(36).fill(null);
   }
   Inventory.prototype.add = function (itemId, count) {
     var def = ITEMS[itemId];
@@ -119,7 +143,7 @@
     });
   };
   Inventory.prototype.deserialize = function (arr) {
-    this.slots = [null, null, null, null, null, null, null, null, null];
+    this.slots = new Array(36).fill(null);
     if (!Array.isArray(arr)) return;
     for (var i = 0; i < Math.min(arr.length, this.slots.length); i++) {
       var e = arr[i];
@@ -132,26 +156,99 @@
   // ---------- loot ----------
 
   function rollLoot(kind, rand) {
-    var tools = ['pickaxe', 'axe', 'shovel', 'sword'];
     var foods = ['apple', 'bread', 'porkchop'];
-    var blocks = ['brick', 'stone', 'dirt', 'log', 'coal_ore', 'iron_ore'];
+    var blocks = ['brick', 'stone', 'dirt', 'log', 'planks', 'coal'];
     function pick(arr) { return arr[Math.floor(rand() * arr.length)]; }
+    function tool(tiers) {
+      var tier = pick(tiers);
+      var toolNames = ['pickaxe', 'axe', 'shovel', 'sword'];
+      return tier + '_' + pick(toolNames);
+    }
     var loot = [];
     if (kind === 'dungeon') {
-      loot.push([pick(tools), 1]);
+      loot.push([tool(['stone', 'iron']), 1]);
       loot.push([pick(foods), 2 + Math.floor(rand() * 3)]);
       loot.push([pick(blocks), 8 + Math.floor(rand() * 9)]);
       if (rand() < 0.5) loot.push([pick(foods), 1 + Math.floor(rand() * 2)]);
     } else if (kind === 'sky') {
       loot.push([pick(foods), 3 + Math.floor(rand() * 3)]);
-      if (rand() < 0.6) loot.push([pick(tools), 1]);
+      if (rand() < 0.6) loot.push([tool(['wood', 'stone', 'iron']), 1]);
       loot.push([pick(blocks), 4 + Math.floor(rand() * 5)]);
     } else {
       loot.push([pick(foods), 1 + Math.floor(rand() * 3)]);
-      if (rand() < 0.35) loot.push([pick(tools), 1]);
+      if (rand() < 0.35) loot.push([tool(['wood', 'stone']), 1]);
       loot.push([pick(blocks), 4 + Math.floor(rand() * 8)]);
     }
     return loot;
+  }
+
+  // ---------- crafting ----------
+  // 3x3 shaped recipes. Pattern chars map to item ids; ' ' is empty.
+  // Tools: 3 material + 2 sticks (pickaxe/axe), 1 material + 2 sticks (shovel),
+  // 2 material + 1 stick (sword). Axe recipes also match mirrored.
+
+  var RECIPES = [];
+  function shaped(id, pattern, inputs, result, mirror) {
+    RECIPES.push({ id: id, pattern: pattern, inputs: inputs, result: result, mirror: !!mirror });
+  }
+  shaped('planks', ['L'], { L: 'log' }, ['planks', 4]);
+  shaped('stick', ['P', 'P'], { P: 'planks' }, ['stick', 4]);
+  Object.keys(TIERS).forEach(function (tier) {
+    var mat = tier === 'wood' ? 'planks' : (tier === 'stone' ? 'stone' : 'iron_ore');
+    var inputs = { M: mat, S: 'stick' };
+    shaped(tier + '_pickaxe', ['MMM', ' S ', ' S '], inputs, [tier + '_pickaxe', 1]);
+    shaped(tier + '_axe', ['MM ', 'M S', ' S '], inputs, [tier + '_axe', 1], true);
+    shaped(tier + '_shovel', [' M ', ' S ', ' S '], inputs, [tier + '_shovel', 1]);
+    shaped(tier + '_sword', [' M ', ' M ', ' S '], inputs, [tier + '_sword', 1]);
+  });
+
+  function normalizePattern(pattern) {
+    var rows = pattern.filter(function (r) { return /[^ ]/.test(r); });
+    var left = 99;
+    rows.forEach(function (r) {
+      for (var i = 0; i < r.length; i++) if (r[i] !== ' ') left = Math.min(left, i);
+    });
+    var width = 0;
+    rows.forEach(function (r) { width = Math.max(width, r.length); });
+    return rows.map(function (r) { return r.slice(left).padEnd(width - left, ' '); });
+  }
+
+  // grid: array of 9 (3x3 row-major) item ids or null. Returns {recipe, cells} or null.
+  function matchRecipe(grid) {
+    for (var r = 0; r < RECIPES.length; r++) {
+      var recipe = RECIPES[r];
+      var pattern = normalizePattern(recipe.pattern);
+      var variants = [pattern];
+      if (recipe.mirror) variants.push(pattern.map(function (row) { return row.split('').reverse().join(''); }));
+      var h = pattern.length, w = pattern[0].length;
+      for (var v = 0; v < variants.length; v++) {
+        var pat = variants[v];
+        for (var oy = 0; oy <= 3 - h; oy++) {
+          for (var ox = 0; ox <= 3 - w; ox++) {
+            var expected = new Array(9).fill(null);
+            var cells = [];
+            var ok = true;
+            for (var dy = 0; dy < h && ok; dy++) {
+              for (var dx = 0; dx < w && ok; dx++) {
+                var ch = pat[dy][dx];
+                if (ch === ' ') continue;
+                var item = recipe.inputs[ch];
+                if (!item) { ok = false; break; }
+                expected[(oy + dy) * 3 + (ox + dx)] = item;
+                cells.push((oy + dy) * 3 + (ox + dx));
+              }
+            }
+            if (!ok) continue;
+            var match = true;
+            for (var i = 0; i < 9; i++) {
+              if ((grid[i] || null) !== expected[i]) { match = false; break; }
+            }
+            if (match) return { recipe: recipe, cells: cells };
+          }
+        }
+      }
+    }
+    return null;
   }
 
   // ---------- generated pixel-art icons ----------
@@ -228,6 +325,18 @@
       px(ctx, 6, 7, 2, 2, '#5a6a2a');
       px(ctx, 10, 9, 2, 2, '#5a6a2a');
       px(ctx, 4, 5, 8, 1, '#96a64a');
+    },
+    icon_stick: function (ctx) {
+      for (var i = 0; i < 8; i++) px(ctx, 4 + i, 12 - i, 2, 2, '#8a5a2b');
+      for (var j = 0; j < 8; j++) px(ctx, 4 + j, 12 - j, 1, 1, '#a87840');
+    },
+    icon_coal: function (ctx) {
+      px(ctx, 4, 5, 8, 7, '#1a1a1a');
+      px(ctx, 5, 4, 6, 1, '#1a1a1a');
+      px(ctx, 5, 12, 6, 1, '#1a1a1a');
+      px(ctx, 6, 6, 2, 2, '#3a3a3a');
+      px(ctx, 10, 9, 2, 2, '#3a3a3a');
+      px(ctx, 4, 5, 8, 1, '#2a2a2a');
     }
   };
 
@@ -265,28 +374,24 @@
   }
 
   var iconCache = {};
-  function iconDataURL(name, atlasCanvas) {
-    if (iconCache[name]) return iconCache[name];
-    var url;
+  function renderIcon(name, atlasCanvas) {
     if (DRAW[name]) {
       var c = makeCanvas(16, 16);
       DRAW[name](c.getContext('2d'));
-      url = c.toDataURL();
+      return c;
     } else if (name.indexOf('heart_') === 0) {
       var mode = name.slice(6);
-      var c2 = matrixIcon(HEART, function (x) {
+      return matrixIcon(HEART, function (x) {
         if (mode === 'full') return '#e53935';
         if (mode === 'empty') return '#3a3a3a';
         return x < 3 ? '#e53935' : '#3a3a3a'; // half
       });
-      url = c2.toDataURL();
     } else if (name.indexOf('drumstick_') === 0) {
       var full = name === 'drumstick_full';
-      var c3 = matrixIcon(DRUMSTICK, function (x, y) {
+      return matrixIcon(DRUMSTICK, function (x, y) {
         if (y <= 3) return full ? '#b5793a' : '#3a3a3a';
         return full ? '#f0e8d8' : '#3a3a3a';
       });
-      url = c3.toDataURL();
     } else if (name === 'bubble_full' || name === 'bubble_empty') {
       var c4 = makeCanvas(7, 7);
       var ctx4 = c4.getContext('2d');
@@ -295,7 +400,7 @@
       px(ctx4, 0, 2, 1, 3, col); px(ctx4, 6, 2, 1, 3, col);
       px(ctx4, 1, 5, 5, 1, col); px(ctx4, 2, 6, 3, 1, col);
       if (name === 'bubble_full') px(ctx4, 2, 2, 1, 1, '#d0f0ff');
-      url = c4.toDataURL();
+      return c4;
     } else if (atlasCanvas) {
       // block icon from the texture atlas (block item icons are atlas tile names)
       var r = VC.Atlas.rect(name);
@@ -303,16 +408,28 @@
       var ctx5 = c5.getContext('2d');
       ctx5.imageSmoothingEnabled = false;
       ctx5.drawImage(atlasCanvas, r.x, r.y, r.size, r.size, 0, 0, 16, 16);
-      url = c5.toDataURL();
+      return c5;
     }
+    return makeCanvas(16, 16);
+  }
+  function iconDataURL(name, atlasCanvas) {
+    if (iconCache[name]) return iconCache[name];
+    var url = renderIcon(name, atlasCanvas).toDataURL();
     iconCache[name] = url;
     return url;
+  }
+  function itemIconCanvas(itemId, atlasCanvas) {
+    var def = ITEMS[itemId];
+    return def ? renderIcon(def.icon, atlasCanvas) : makeCanvas(16, 16);
   }
 
   VC.ITEMS = ITEMS;
   VC.Inventory = Inventory;
+  VC.TIERS = TIERS;
   VC.toolMultiplier = toolMultiplier;
   VC.blockDrops = blockDrops;
   VC.rollLoot = rollLoot;
+  VC.matchRecipe = matchRecipe;
   VC.iconDataURL = iconDataURL;
+  VC.itemIconCanvas = itemIconCanvas;
 })();

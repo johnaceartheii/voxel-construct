@@ -6,7 +6,7 @@
 
   var AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, SAND = 4, WATER = 5,
       LOG = 6, LEAVES = 7, BRICK = 8, COAL_ORE = 9, IRON_ORE = 10,
-      BEDROCK = 11, SNOW = 12, CHEST = 13, CHEST_EMPTY = 14;
+      BEDROCK = 11, SNOW = 12, CHEST = 13, CHEST_EMPTY = 14, PLANKS = 15;
 
   var DEFS = {};
   DEFS[GRASS] = { name: 'Grass', tiles: { top: 'grass_top', bottom: 'grass_bottom', side: 'grass_side' }, solid: true, hard: 0.6, drop: DIRT };
@@ -23,6 +23,7 @@
   DEFS[SNOW] = { name: 'Snow', tiles: { top: 'snow', bottom: 'snow', side: 'snow' }, solid: true, hard: 0.3 };
   DEFS[CHEST] = { name: 'Chest', tiles: { top: 'chest', bottom: 'chest', side: 'chest' }, solid: true, hard: Infinity, drop: null };
   DEFS[CHEST_EMPTY] = { name: 'Empty Chest', tiles: { top: 'chest_empty', bottom: 'chest_empty', side: 'chest_empty' }, solid: true, hard: Infinity, drop: null };
+  DEFS[PLANKS] = { name: 'Planks', tiles: { top: 'planks', bottom: 'planks', side: 'planks' }, solid: true, hard: 2.0 };
 
   function mulberry32(a) {
     return function () {
@@ -42,7 +43,7 @@
     'water', 'log_side', 'log_top', 'leaves',
     'stone', 'sand', 'brick', 'coal_ore',
     'iron_ore', 'snow', 'bedrock', 'chest',
-    'chest_empty', null, null, null
+    'chest_empty', 'planks', null, null, null, null
   ];
   var IMAGE_SOURCES = {
     grass_top: 'res/grass/top.png',
@@ -122,6 +123,18 @@
       }
       return;
     }
+    if (name === 'planks') {
+      for (y = 0; y < TILE_SIZE; y++) {
+        for (x = 0; x < TILE_SIZE; x++) {
+          var row = Math.floor(y / 4);
+          var seam = (y % 4 === 0) || ((x + row * 5) % 11 === 0);
+          var n2 = (rand() - 0.5) * 20;
+          if (seam) px(x, y, [122 + n2, 90 + n2, 50 + n2]);
+          else px(x, y, [176 + n2, 138 + n2, 90 + n2]);
+        }
+      }
+      return;
+    }
   }
 
   var Atlas = {
@@ -196,7 +209,7 @@
   VC.AIR = AIR; VC.GRASS = GRASS; VC.DIRT = DIRT; VC.STONE = STONE; VC.SAND = SAND;
   VC.WATER = WATER; VC.LOG = LOG; VC.LEAVES = LEAVES; VC.BRICK = BRICK;
   VC.COAL_ORE = COAL_ORE; VC.IRON_ORE = IRON_ORE; VC.BEDROCK = BEDROCK; VC.SNOW = SNOW;
-  VC.CHEST = CHEST; VC.CHEST_EMPTY = CHEST_EMPTY;
+  VC.CHEST = CHEST; VC.CHEST_EMPTY = CHEST_EMPTY; VC.PLANKS = PLANKS;
   VC.DEFS = DEFS;
   VC.mulberry32 = mulberry32;
   VC.Atlas = Atlas;

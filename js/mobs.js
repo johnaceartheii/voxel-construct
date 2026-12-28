@@ -169,7 +169,9 @@
       var dist = 16 + Math.random() * 24;
       var x = Math.floor(player.x + Math.cos(angle) * dist);
       var z = Math.floor(player.z + Math.sin(angle) * dist);
-      if (x < 2 || x >= VC.SX - 2 || z < 2 || z >= VC.SZ - 2) continue;
+      if (!world.inHorizontallBounds(x, z)) continue;
+      if (x < -VC.WORLD_RADIUS + 2 || x >= VC.WORLD_RADIUS - 2 ||
+          z < -VC.WORLD_RADIUS + 2 || z >= VC.WORLD_RADIUS - 2) continue;
 
       if (type === 'zombie') {
         var y = 3 + Math.floor(Math.random() * (VC.SEA - 4));
@@ -179,7 +181,7 @@
           return;
         }
       } else {
-        var h = world.heights[x + z * VC.SX];
+        var h = world.heightAt(x, z);
         if (h <= VC.SEA + 1 || h >= 30) continue;
         var top = world.getBlock(x, h - 1, z);
         if (type === 'pig' && top !== VC.GRASS) continue;
