@@ -143,6 +143,7 @@
       (function (index) {
         var slot = makeSlot('craft');
         slot.addEventListener('click', function () { clickSlot('craft', index); });
+        slot.addEventListener('contextmenu', function (e) { e.preventDefault(); clickSlot('craft', index, true); });
         craftGridEl.appendChild(slot);
       })(i);
     }
@@ -166,6 +167,7 @@
       (function (index) {
         var slot = makeSlot('inv');
         slot.addEventListener('click', function () { clickSlot('inv', index + 9); });
+        slot.addEventListener('contextmenu', function (e) { e.preventDefault(); clickSlot('inv', index + 9, true); });
         mainGrid.appendChild(slot);
       })(m);
     }
@@ -175,6 +177,7 @@
       (function (index) {
         var slot = makeSlot('inv-hot');
         slot.addEventListener('click', function () { clickSlot('hot', index); });
+        slot.addEventListener('contextmenu', function (e) { e.preventDefault(); clickSlot('hot', index, true); });
         invHotbar.appendChild(slot);
       })(h);
     }
@@ -203,10 +206,37 @@
     return { arr: UI.inventory.slots, index: index };
   }
 
-  function clickSlot(kind, index) {
-    if (kind === 'result') { craftResult(); return; }
+  function clickSlot(kind, index, rightClick) {
+    if (kind === 'result') { if (!rightClick) craftResult(); return; }
     var ref = getSlotRef(kind, index);
     var slotObj = ref.arr[ref.index];
+    if (rightClick) {
+      // Minecraft-style: place one item, or pick up half a stack
+      if (mouseStack) {
+        var def = VC.ITEMS[mouseStack.item];
+        if (!slotObj) {
+          ref.arr[ref.index] = { item: mouseStack.item, count: 1, durability: mouseStack.durability };
+          mouseStack.count--;
+          if (mouseStack.count <= 0) mouseStack = null;
+        } else if (slotObj.item === mouseStack.item && def.kind !== 'tool' && slotObj.count < (def.stack || 64)) {
+          slotObj.count++;
+          mouseStack.count--;
+          if (mouseStack.count <= 0) mouseStack = null;
+        }
+      } else if (slotObj) {
+        var def2 = VC.ITEMS[slotObj.item];
+        if (def2.kind === 'tool' || slotObj.count <= 1) {
+          mouseStack = slotObj;
+          ref.arr[ref.index] = null;
+        } else {
+          var half = Math.ceil(slotObj.count / 2);
+          mouseStack = { item: slotObj.item, count: half, durability: slotObj.durability };
+          slotObj.count -= half;
+        }
+      }
+      onInventoryChanged();
+      return;
+    }
     if (!mouseStack) {
       if (slotObj) {
         mouseStack = slotObj;

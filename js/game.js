@@ -639,6 +639,7 @@
       }
     });
     canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     canvas.addEventListener('mousedown', function (e) {
       if (document.pointerLockElement !== canvas || VC.UI.isInventoryOpen()) return;
       e.preventDefault();
