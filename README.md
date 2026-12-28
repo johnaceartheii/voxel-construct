@@ -1,62 +1,68 @@
-# Voxel Construct
+# Voxelcraft
 
-A Minecraft-like voxel sandbox game built with [voxel.css](https://github.com/HunterLarco/voxel.css), a lightweight CSS 3D rendering library. No build step or dependencies — open `index.html` in a browser (or serve this folder with any static file server).
+A Minecraft-like first-person voxel game rendered with [Three.js](https://threejs.org/) (WebGL). No build step or dependencies — open `index.html` in a browser (or serve this folder with any static file server). Three.js r128 is bundled locally in `js/three.min.js`, so the game works offline.
 
-The game has two camera modes, switchable with **F** or the button in the top-left panel:
+## Game modes
 
-- **Orbit mode** (default): an orbiting third-person camera over the whole world.
-- **First-person mode**: pointer-lock mouse look with WASD movement, jumping, gravity, and block collision. Press **Esc** to release the mouse and return to orbit mode.
+Switch with **G** or the button in the top-left panel. The choice is saved with the world.
 
-The world is generated procedurally from a seed (value-noise heightmap with beaches, water, and trees) and auto-saves to your browser's localStorage after every edit. **Reset world** generates a new terrain with a new seed.
+### Survival mode
+
+- Walk, jump, sneak, and swim (water slows you down; you drown if you stay under too long)
+- **Hold left-click to mine** — break time depends on the block; drops go to your inventory
+- **Right-click to place** — consumes items from the selected hotbar slot
+- **Middle-click** picks a block from the world into the hotbar
+- Health with fall damage and drowning; slow regeneration after avoiding damage
+- Death respawns you at the world spawn (inventory is kept)
+- Start with an empty inventory — mine blocks to collect materials
+
+### Creative mode
+
+- Fly with `Space` (up) and `Shift` (down), no gravity or fall damage
+- Instant block breaking, unlimited blocks (`∞` in the hotbar)
 
 ## Controls
 
-### Orbit mode
-
 | Action | Input |
 | --- | --- |
-| Orbit camera | Drag |
-| Pan camera | Shift + drag |
-| Zoom | Scroll wheel |
-| Place block | Left-click a block face |
-| Remove block | Right-click a block |
-| Select block | Keys `1`–`8` or click a hotbar slot |
-| First-person mode | `F` |
-
-### First-person mode
-
-| Action | Input |
-| --- | --- |
-| Look | Mouse (pointer lock) |
-| Move | `W` `A` `S` `D` |
-| Jump | `Space` |
-| Place block | Left-click (up to 6 blocks away) |
-| Remove block | Right-click |
-| Cycle hotbar | Scroll wheel |
-| Select block | Keys `1`–`8` |
-| Orbit mode | `F` or `Esc` |
+| Look | Mouse (click the scene to lock the pointer, `Esc` to release) |
+| Move / fly | `W` `A` `S` `D`, `Space`, `Shift` |
+| Mine / break | Hold or click left mouse button |
+| Place block | Right mouse button |
+| Pick block | Middle mouse button |
+| Select hotbar slot | Scroll wheel or keys `1`–`9` |
+| Toggle game mode | `G` |
 
 ## Block palette
 
-1. Grass
-2. Dirt
-3. Wood
-4. Leaves
-5. Water
-6. Stone
-7. Sand
-8. Brick
+1. Grass · 2. Dirt · 3. Stone · 4. Sand · 5. Log · 6. Leaves · 7. Bricks · 8. Coal Ore · 9. Iron Ore
 
-Water is decorative: you can walk through it, and it does not block placement rays.
+Grass drops dirt when mined. Bedrock and water cannot be broken.
+
+## Procedural terrain
+
+Each world is generated from a seed with:
+
+- **Continental noise** for rolling terrain and **ridged noise** for mountain peaks
+- **Temperature percentiles** for biomes: plains (grass + trees), desert (sand), and snow
+- **3D noise caves** tunnel through underground stone
+- **Coal and iron ore** veins, more iron deeper down
+- Oceans, lakes, and sandy beaches at sea level
+
+**Reset world** generates a new terrain with a new seed.
+
+## Saving
+
+The world (seed + your edits), player position, inventory, and game mode auto-save to localStorage under `voxelcraft.save.v3`.
 
 ## Technical notes
 
-- Rendering, lighting, and CSS 3D transforms are provided by voxel.css. `js/voxelcss.js` is an unminified build from the library's `src/` folder because the published `dist/voxelcss.js` contains a broken `Voxel.removeFromScene`; `css/voxel.css` is the published minified stylesheet.
-- Game logic in `js/game.js`: seeded procedural generation, a block map with hidden-block culling, AABB collision physics, and DDA raycasting for first-person editing.
-- The first-person camera drives the voxel.css `Scene` rotation/pan directly; block visuals are only created for exposed blocks.
-- A small console API is available as `window.voxelConstruct` (`state()`, `raycast()`, `setMode()`, etc.).
-- Worlds save under the localStorage key `voxel-construct.world.v2`.
+- **Chunked meshing**: the 128×128×64 world is split into 16×16 chunks; only exposed block faces are emitted into merged `BufferGeometry` meshes (one draw call per chunk per material). Editing a block rebuilds only the affected chunk(s) in under a millisecond.
+- **Texture atlas**: the original voxel.css textures (`res/`) are downscaled into a runtime-generated atlas along with procedurally drawn stone, sand, snow, brick, ore, and bedrock tiles. Nearest-neighbor filtering keeps the pixel-art look.
+- **Code layout**: `js/blocks.js` (block definitions, inventory, atlas), `js/world.js` (generation, storage, raycasting, meshing), `js/physics.js` (AABB collision and movement), `js/game.js` (Three.js app, input, UI, game modes).
+- Face shading is baked into vertex colors; water renders in a separate transparent pass.
 
 ## Credits
 
-- [voxel.css](https://github.com/HunterLarco/voxel.css) by Hunter Larco — MIT license (see `LICENSE`). The minified library (`js/voxelcss.js`, `css/voxel.css`) and block textures under `res/` are taken from that project.
+- [Three.js](https://threejs.org/) r128 — MIT license (header retained in `js/three.min.js`).
+- Block textures from [voxel.css](https://github.com/HunterLarco/voxel.css) by Hunter Larco — MIT license (see `LICENSE`). The voxel.css engine itself is no longer used.
