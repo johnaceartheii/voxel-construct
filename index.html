@@ -11,15 +11,22 @@
 </head>
 <body>
   <div id="game"></div>
+  <div id="crosshair"></div>
 
   <header id="hud">
     <h1>Voxel Construct</h1>
-    <p class="controls">
+    <p class="controls" id="controls-orbit">
       Drag to orbit &middot; Shift+drag to pan &middot; Scroll to zoom<br>
       Left-click a face to place &middot; Right-click to remove<br>
       Keys 1&ndash;8 or click a slot to select a block
     </p>
+    <p class="controls hidden" id="controls-fp">
+      Mouse to look &middot; WASD to move &middot; Space to jump<br>
+      Left-click to place &middot; Right-click to remove &middot; Scroll to switch block<br>
+      Esc releases the mouse &middot; Keys 1&ndash;8 select a block
+    </p>
     <p class="stats"><span id="block-count">0</span> blocks &middot; auto-saved locally</p>
+    <button id="mode-toggle" type="button">Enter first person (F)</button>
     <button id="reset-world" type="button">Reset world</button>
   </header>
 

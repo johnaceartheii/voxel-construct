@@ -48,6 +48,7 @@ html, body {
   color: #9fe8a9;
 }
 
+#mode-toggle,
 #reset-world {
   padding: 5px 12px;
   font-size: 12px;
@@ -56,10 +57,59 @@ html, body {
   border: 1px solid rgba(255, 255, 255, 0.25);
   border-radius: 4px;
   cursor: pointer;
+  margin-right: 6px;
 }
 
+#mode-toggle:hover,
 #reset-world:hover {
   background: rgba(255, 255, 255, 0.22);
+}
+
+#mode-toggle {
+  background: rgba(255, 215, 94, 0.25);
+  border-color: rgba(255, 215, 94, 0.5);
+}
+
+.hidden {
+  display: none;
+}
+
+#crosshair {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  z-index: 10;
+  display: none;
+  pointer-events: none;
+}
+
+#crosshair.visible {
+  display: block;
+}
+
+#crosshair::before,
+#crosshair::after {
+  content: "";
+  position: absolute;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.8);
+}
+
+#crosshair::before {
+  left: 10px;
+  top: 0;
+  width: 2px;
+  height: 22px;
+}
+
+#crosshair::after {
+  top: 10px;
+  left: 0;
+  width: 22px;
+  height: 2px;
 }
 
 #hotbar {
